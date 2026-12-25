@@ -7,15 +7,15 @@ SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https:
 
 **Customer**
 - Home with categories, featured and new products
-- Shop with search, category filter, sorting and pagination
+- Shop with advanced search/filter (category, price range, rating, in-stock), sorting and pagination
 - Product details with variants, stock, reviews and related products
 - Cart with coupon codes and server-calculated totals
-- Wishlist, checkout (Cash on Delivery), order tracking timeline, cancel order
+- Wishlist page, address book, checkout (Cash on Delivery + Stripe card), order tracking timeline, cancel order
 - Reviews from delivered buyers only
 
 **Admin**
-- Dashboard: revenue, orders, customers, low stock, recent orders
-- Product CRUD, order status + payment management, customer list
+- Dashboard + Analytics: 7-day paid sales chart, top products, orders by status, revenue by method
+- Product/category/coupon CRUD, order status + payment management, customer list
 - Shop settings as center of truth (currency, delivery charge, free-delivery threshold)
 
 **Engineering**
@@ -57,6 +57,8 @@ Open http://localhost:8000
 | Admin | admin@sammart.test | password |
 | Customer | customer@sammart.test | password |
 
+Stripe test keys go in `.env` (`STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`); webhook endpoint `POST /api/stripe/webhook`.
+
 Coupon codes: `WELCOME10` (10% off over Tk 1000), `SAMMART200` (Tk 200 off over Tk 2500).
 
 ## Tests
@@ -70,7 +72,8 @@ npm run build
 ## Roadmap
 
 - [x] Phase 1: Scaffold, catalog, auth, cart, coupon, COD checkout, orders, admin
-- [ ] Phase 2: Stripe test payment with verified webhook, invoice PDF
+- [x] Phase 2: Stripe test payment with verified webhook (success redirect never marks paid), analytics, advanced filters
+- [ ] Phase 2b: Invoice PDF, email notifications
 - [ ] Phase 3: Address book, email notifications, admin charts
 - [ ] Phase 4: Live demo deployment
 
