@@ -39,6 +39,10 @@ export function HomePage() {
         <Link to="/shop" className="mt-6 inline-block rounded-xl bg-white px-6 py-3 font-bold text-brand-700 hover:bg-brand-50">Start Shopping</Link>
       </section>
       {message && <p className="rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[['🚚','Fast Delivery','Inside Dhaka 24-48 hours'],['💵','Cash on Delivery','Pay when you receive'],['↩️','Easy Returns','7-day return policy'],['🛡️','Quality Checked','Every product verified']].map(([icon,title,text])=>(
+          <Card key={title} className="p-5 text-center"><p className="text-3xl" aria-hidden>{icon}</p><p className="mt-2 font-bold">{title}</p><p className="text-sm text-zinc-500">{text}</p></Card>))}
+      </section>
       <section>
         <h2 className="mb-4 text-2xl font-black">Shop by Category</h2>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -71,10 +75,12 @@ export function ShopPage() {
   const category = params.get('category') ?? '';
   const sort = params.get('sort') ?? 'latest';
   const page = Number(params.get('page') ?? 1);
+  const minPrice = params.get('min_price') ?? ''; const maxPrice = params.get('max_price') ?? '';
+  const minRating = params.get('min_rating') ?? ''; const inStock = params.get('in_stock') === '1';
   const categories = useQuery({ queryKey: ['categories'], queryFn: async () => (await api.get('/categories')).data.data as Category[] });
   const products = useQuery({
-    queryKey: ['products', search, category, sort, page],
-    queryFn: async () => (await api.get('/products', { params: { search: search || undefined, category: category || undefined, sort, page, per_page: 12 } })).data.data as Paginated<Product>,
+    queryKey: ['products', search, category, sort, page, minPrice, maxPrice, minRating, inStock],
+    queryFn: async () => (await api.get('/products', { params: { search: search || undefined, category: category || undefined, sort, page, per_page: 12, min_price: minPrice || undefined, max_price: maxPrice || undefined, min_rating: minRating || undefined, in_stock: inStock ? 1 : undefined } })).data.data as Paginated<Product>,
   });
   const set = (key: string, value: string) => { const p = new URLSearchParams(params); value ? p.set(key, value) : p.delete(key); p.delete('page'); setParams(p); };
   return (
@@ -89,8 +95,17 @@ export function ShopPage() {
         </Select>
         <Select value={sort} onChange={(e) => set('sort', e.target.value)}>
           <option value="latest">Latest</option><option value="price_low">Price: Low to High</option>
-          <option value="price_high">Price: High to Low</option><option value="rating">Top Rated</option>
+          <option value="price_high">Price: High to Low</option><option value="rating">Top Rated</option><option value="name">Name A-Z</option>
         </Select>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        <Input type="number" min={0} placeholder="Min price" aria-label="Minimum price" value={minPrice} onChange={(e) => set('min_price', e.target.value)} />
+        <Input type="number" min={0} placeholder="Max price" aria-label="Maximum price" value={maxPrice} onChange={(e) => set('max_price', e.target.value)} />
+        <Select aria-label="Minimum rating" value={minRating} onChange={(e) => set('min_rating', e.target.value)}>
+          <option value="">Any rating</option><option value="4">4★ & up</option><option value="3">3★ & up</option>
+        </Select>
+        <label className="flex items-center gap-2 rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm font-semibold dark:border-zinc-700">
+          <input type="checkbox" checked={inStock} onChange={(e) => set('in_stock', e.target.checked ? '1' : '')} className="h-4 w-4 accent-emerald-600" /> In stock only</label>
       </div>
       <div className="mt-8">
         {products.isLoading ? <SkeletonGrid /> : products.data && products.data.data.length > 0 ? <>

@@ -15,6 +15,9 @@ export function AdminLayout() {
         <NavLink to="/admin" end className={cls}>Dashboard</NavLink>
         <NavLink to="/admin/products" className={cls}>Products</NavLink>
         <NavLink to="/admin/orders" className={cls}>Orders</NavLink>
+        <NavLink to="/admin/analytics" className={cls}>Analytics</NavLink>
+        <NavLink to="/admin/categories" className={cls}>Categories</NavLink>
+        <NavLink to="/admin/coupons" className={cls}>Coupons</NavLink>
         <NavLink to="/admin/customers" className={cls}>Customers</NavLink>
         <NavLink to="/admin/settings" className={cls}>Settings</NavLink>
       </Card></aside>
@@ -234,6 +237,121 @@ export function AdminSettings() {
         <div className="grid grid-cols-2 gap-4">{field('delivery_charge', 'Delivery Charge', 'number')}{field('free_delivery_above', 'Free Delivery Above', 'number')}</div>
         <Button className="w-full py-3" disabled={save.isPending} onClick={() => save.mutate()}>Save Settings</Button>
       </Card>
+    </div>
+  );
+}
+
+export function AdminAnalytics() {
+  const q = useQuery({ queryKey: ['admin-analytics'], queryFn: async () => (await api.get('/admin/analytics')).data.data });
+  if (q.isLoading) return <p className="text-zinc-500">Loading analytics...</p>;
+  if (!q.data) return <EmptyState title="Could not load analytics" />;
+  const max = Math.max(1, ...q.data.daily_sales.map((d: { total: number }) => d.total));
+  return (
+    <div className="space-y-6">
+      <h1 className="text-3xl font-black">Analytics</h1>
+      <Card className="p-6">
+        <h2 className="mb-5 text-lg font-black">Paid Sales — Last 7 Days</h2>
+        <div className="flex h-44 items-end gap-2" role="img" aria-label="Bar chart of paid sales for the last seven days">
+          {q.data.daily_sales.map((d: { day: string; total: number; orders: number }) => (
+            <div key={d.day} className="flex flex-1 flex-col items-center gap-2">
+              <span className="text-xs font-bold">{d.total > 0 ? money(d.total) : ''}</span>
+              <div className="w-full rounded-t-xl bg-brand-600 transition-all" style={{ height: `${Math.max(4, (d.total / max) * 120)}px` }} />
+              <span className="text-xs text-zinc-500">{d.day.slice(5)}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="p-6">
+          <h2 className="mb-4 text-lg font-black">Top Products</h2>
+          {q.data.top_products.length === 0 ? <p className="text-sm text-zinc-500">No sales yet.</p> :
+            q.data.top_products.map((p: { product_name: string; sold: number; revenue: number }) => (
+              <div key={p.product_name} className="flex justify-between border-b border-zinc-100 py-2.5 last:border-0 dark:border-zinc-800">
+                <span className="font-semibold">{p.product_name}</span>
+                <span className="text-sm text-zinc-500">{p.sold} sold · <b className="text-zinc-800 dark:text-zinc-100">{money(Number(p.revenue))}</b></span>
+              </div>))}
+        </Card>
+        <Card className="p-6">
+          <h2 className="mb-4 text-lg font-black">Orders by Status</h2>
+          {q.data.orders_by_status.map((r: { status: string; count: number }) => (
+            <div key={r.status} className="flex justify-between py-2"><Badge tone={statusTone(r.status)}>{r.status}</Badge><b>{r.count}</b></div>
+          ))}
+          <h2 className="mb-3 mt-6 text-lg font-black">Revenue by Method</h2>
+          {q.data.revenue_by_method.length === 0 ? <p className="text-sm text-zinc-500">No paid orders yet.</p> :
+            q.data.revenue_by_method.map((r: { method: string; total: number }) => (
+              <div key={r.method} className="flex justify-between py-2"><span className="font-semibold uppercase">{r.method}</span><b>{money(r.total)}</b></div>
+            ))}
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function AdminCoupons() {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({ code: '', type: 'percent', value: '10', min_order: '0', usage_limit: '' });
+  const [message, setMessage] = useState('');
+  const coupons = useQuery({ queryKey: ['admin-coupons'], queryFn: async () => (await api.get('/admin/coupons')).data.data });
+  const create = useMutation({
+    mutationFn: () => api.post('/admin/coupons', { ...form, value: Number(form.value), min_order: Number(form.min_order), usage_limit: form.usage_limit ? Number(form.usage_limit) : null }),
+    onSuccess: () => { setMessage('Coupon created ✓'); setForm({ ...form, code: '' }); qc.invalidateQueries({ queryKey: ['admin-coupons'] }); },
+    onError: (e) => setMessage(apiError(e)),
+  });
+  const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/coupons/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-coupons'] }), onError: (e) => setMessage(apiError(e)) });
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  return (
+    <div>
+      <h1 className="text-3xl font-black">Coupons</h1>
+      {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+      <Card className="mt-6 p-6">
+        <div className="grid gap-3 sm:grid-cols-5">
+          <Input label="Code" placeholder="EID25" value={form.code} onChange={set('code')} />
+          <Select label="Type" value={form.type} onChange={set('type')}><option value="percent">Percent %</option><option value="fixed">Fixed Tk</option></Select>
+          <Input label="Value" type="number" min={0} value={form.value} onChange={set('value')} />
+          <Input label="Min Order" type="number" min={0} value={form.min_order} onChange={set('min_order')} />
+          <Input label="Usage Limit" type="number" min={1} value={form.usage_limit} onChange={set('usage_limit')} />
+        </div>
+        <Button className="mt-4" disabled={!form.code || create.isPending} onClick={() => create.mutate()}>Create Coupon</Button>
+      </Card>
+      <div className="mt-6 space-y-3">
+        {coupons.data?.map((c: { id: number; code: string; type: string; value: number; min_order: number; used_count: number; usage_limit: number | null }) => (
+          <Card key={c.id} className="flex flex-wrap items-center gap-3 p-5">
+            <p className="flex-1 font-black">{c.code} <span className="font-normal text-zinc-500">
+              {c.type === 'percent' ? `${c.value}% off` : `${money(c.value)} off`} · min {money(c.min_order)} · used {c.used_count}{c.usage_limit ? `/${c.usage_limit}` : ''}</span></p>
+            <Button variant="danger" onClick={() => remove.mutate(c.id)}>Delete</Button>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AdminCategories() {
+  const qc = useQueryClient();
+  const [name, setName] = useState(''); const [message, setMessage] = useState('');
+  const categories = useQuery({ queryKey: ['admin-categories'], queryFn: async () => (await api.get('/admin/categories')).data.data });
+  const create = useMutation({ mutationFn: () => api.post('/admin/categories', { name }),
+    onSuccess: () => { setName(''); setMessage('Category created ✓'); qc.invalidateQueries({ queryKey: ['admin-categories'] }); qc.invalidateQueries({ queryKey: ['categories'] }); },
+    onError: (e) => setMessage(apiError(e)) });
+  const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/categories/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-categories'] }), onError: (e) => setMessage(apiError(e)) });
+  return (
+    <div>
+      <h1 className="text-3xl font-black">Categories</h1>
+      {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+      <Card className="mt-6 flex gap-3 p-6">
+        <Input placeholder="New category name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Button disabled={!name || create.isPending} onClick={() => create.mutate()}>Add</Button>
+      </Card>
+      <div className="mt-6 space-y-3">
+        {categories.data?.map((c: Category & { products_count: number }) => (
+          <Card key={c.id} className="flex items-center gap-3 p-5">
+            <p className="flex-1 font-black">{c.name} <span className="font-normal text-zinc-500">· {c.products_count} products</span></p>
+            <Button variant="danger" onClick={() => remove.mutate(c.id)}>Delete</Button>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 }

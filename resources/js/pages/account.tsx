@@ -5,7 +5,9 @@ import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime, money } from '../lib/format';
 import { CartItem, CartSummary, Order, Paginated } from '../lib/types';
-import { Badge, Button, Card, EmptyState, Input, Pagination, Select, statusTone } from '../components/ui';
+import { Badge, Button, Card, EmptyState, Input, Pagination, ProductCard, Select, statusTone } from '../components/ui';
+import { useAddToCart } from './shop';
+import { Product } from '../lib/types';
 
 function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   return <div className="mx-auto max-w-md"><Card className="p-8">
@@ -116,8 +118,16 @@ export function CheckoutPage() {
   const [error, setError] = useState('');
   const cart = useQuery({ queryKey: ['cart'], queryFn: async () => (await api.get('/cart')).data.data });
   const summary = useQuery({ queryKey: ['summary', coupon], queryFn: async () => (await api.post('/cart/summary', { coupon_code: coupon || undefined })).data.data as CartSummary });
-  const place = useMutation({ mutationFn: () => api.post('/orders', { ...form, coupon_code: coupon || undefined }),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['cart'] }); navigate(`/orders/${r.data.data.id}`); },
+  const place = useMutation({ mutationFn: async () => {
+      const r = await api.post('/orders', { ...form, coupon_code: coupon || undefined });
+      if (form.payment_method === 'stripe') {
+        const pay = await api.post(`/orders/${r.data.data.id}/stripe-checkout`);
+        window.location.href = pay.data.data.checkout_url;
+        return r;
+      }
+      return r;
+    },
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['cart'] }); if (form.payment_method !== 'stripe') navigate(`/orders/${r.data.data.id}`); },
     onError: (e) => setError(apiError(e)) });
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   if (cart.data && cart.data.items.length === 0) return <Navigate to="/cart" />;
@@ -136,7 +146,7 @@ export function CheckoutPage() {
           <Input label="Note (optional)" value={form.note} onChange={set('note')} />
           <Select label="Payment Method" value={form.payment_method} onChange={set('payment_method')}>
             <option value="cod">Cash on Delivery</option>
-            <option value="stripe">Card Payment (Stripe — coming in Phase 3)</option>
+            <option value="stripe">Card Payment (Stripe)</option>
           </Select>
           {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
         </Card>
@@ -234,6 +244,39 @@ export function OrderDetailsPage() {
       {['pending', 'confirmed'].includes(o.status) && (
         <Button variant="danger" className="mt-6" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Cancel Order</Button>
       )}
+    </div>
+  );
+}
+
+export function WishlistPage() {
+  const { add, message } = useAddToCart();
+  const wishlist = useQuery({ queryKey: ['wishlist'], queryFn: async () => (await api.get('/wishlist')).data.data });
+  if (wishlist.isLoading) return <p className="text-center text-zinc-500">Loading wishlist...</p>;
+  if (!wishlist.data || wishlist.data.length === 0) return <EmptyState title="Wishlist is empty" text="Tap ♥ Wishlist on any product to save it here." />;
+  return (
+    <div>
+      <h1 className="text-3xl font-black">My Wishlist</h1>
+      {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+      <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {wishlist.data.map((p: Product) => <ProductCard key={p.id} product={p} onAdd={(x) => add(x)} />)}
+      </div>
+    </div>
+  );
+}
+
+export function PaymentResultPage({ success }: { success: boolean }) {
+  const orderId = new URLSearchParams(location.search).get('order');
+  return (
+    <div className="mx-auto max-w-md text-center">
+      <p className="text-6xl" aria-hidden>{success ? '✅' : '↩️'}</p>
+      <h1 className="mt-4 text-3xl font-black">{success ? 'Payment Processing' : 'Payment Cancelled'}</h1>
+      <p className="mt-2 text-zinc-500">{success
+        ? 'We are confirming your payment securely. Your order will show Paid once confirmation arrives.'
+        : 'No charge was made. Your order is saved — you can pay later or choose Cash on Delivery.'}</p>
+      <div className="mt-6 flex justify-center gap-3">
+        {orderId && <Link to={`/orders/${orderId}`}><Button>View Order</Button></Link>}
+        <Link to="/shop"><Button variant="secondary">Continue Shopping</Button></Link>
+      </div>
     </div>
   );
 }

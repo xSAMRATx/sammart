@@ -6,8 +6,8 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { Layout } from './components/layout';
 import { EmptyState } from './components/ui';
 import { HomePage, ProductPage, ShopPage } from './pages/shop';
-import { CartPage, CheckoutPage, LoginPage, OrderDetailsPage, OrdersPage, RegisterPage } from './pages/account';
-import { AdminCustomers, AdminDashboard, AdminLayout, AdminOrders, AdminProducts, AdminSettings } from './pages/admin';
+import { CartPage, CheckoutPage, LoginPage, OrderDetailsPage, OrdersPage, PaymentResultPage, RegisterPage, WishlistPage } from './pages/account';
+import { AdminAnalytics, AdminCategories, AdminCoupons, AdminCustomers, AdminDashboard, AdminLayout, AdminOrders, AdminProducts, AdminSettings } from './pages/admin';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
@@ -36,11 +36,17 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/cart" element={<RequireAuth><CartPage /></RequireAuth>} />
               <Route path="/checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
               <Route path="/orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
+              <Route path="/wishlist" element={<RequireAuth><WishlistPage /></RequireAuth>} />
+              <Route path="/payment/success" element={<PaymentResultPage success />} />
+              <Route path="/payment/cancel" element={<PaymentResultPage success={false} />} />
               <Route path="/orders/:id" element={<RequireAuth><OrderDetailsPage /></RequireAuth>} />
               <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
                 <Route index element={<AdminDashboard />} />
                 <Route path="products" element={<AdminProducts />} />
                 <Route path="orders" element={<AdminOrders />} />
+                <Route path="analytics" element={<AdminAnalytics />} />
+                <Route path="categories" element={<AdminCategories />} />
+                <Route path="coupons" element={<AdminCoupons />} />
                 <Route path="customers" element={<AdminCustomers />} />
                 <Route path="settings" element={<AdminSettings />} />
               </Route>

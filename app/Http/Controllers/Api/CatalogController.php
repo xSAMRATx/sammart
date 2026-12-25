@@ -25,15 +25,18 @@ class CatalogController extends ApiController
  }
  public function products(Request $request): JsonResponse
  {
-   $data = $request->validate(['search'=>['nullable','string','max:100'],'category'=>['nullable','string'],'min_price'=>['nullable','numeric','min:0'],'max_price'=>['nullable','numeric','min:0'],'sort'=>['nullable',Rule::in(['latest','price_low','price_high','rating'])],'per_page'=>['nullable','integer','min:1','max:50']]);
+   $data = $request->validate(['search'=>['nullable','string','max:100'],'category'=>['nullable','string'],'min_price'=>['nullable','numeric','min:0'],'max_price'=>['nullable','numeric','min:0'],'sort'=>['nullable',Rule::in(['latest','price_low','price_high','rating','name'])],'min_rating'=>['nullable','numeric','min:0','max:5'],'in_stock'=>['nullable','boolean'],'featured'=>['nullable','boolean'],'per_page'=>['nullable','integer','min:1','max:50']]);
    $query = Product::query()->where('is_active',true)->with('category')->withAvg('reviews','rating')->withCount('reviews');
    if (!empty($data['search'])) $query->where(fn($q)=>$q->where('name','like','%'.$data['search'].'%')->orWhere('description','like','%'.$data['search'].'%'));
    if (!empty($data['category'])) $query->whereHas('category',fn($q)=>$q->where('slug',$data['category']));
    if (isset($data['min_price'])) $query->where('price','>=',$data['min_price']);
    if (isset($data['max_price'])) $query->where('price','<=',$data['max_price']);
+   if (!empty($data['in_stock'])) $query->where('stock','>',0);
+   if (!empty($data['featured'])) $query->where('is_featured',true);
+   if (isset($data['min_rating'])) $query->having('reviews_avg_rating','>=',$data['min_rating']);
    match($data['sort'] ?? 'latest') {
      'price_low'=>$query->orderBy('price'),'price_high'=>$query->orderByDesc('price'),
-     'rating'=>$query->orderByDesc('reviews_avg_rating'),default=>$query->latest(),
+     'rating'=>$query->orderByDesc('reviews_avg_rating'),'name'=>$query->orderBy('name'),default=>$query->latest(),
    };
    return $this->ok(ProductResource::collection($query->paginate($data['per_page'] ?? 12))->response()->getData(true));
  }

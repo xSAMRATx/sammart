@@ -57,7 +57,7 @@ export function ProductCard({ product, onAdd }: { product:Product; onAdd?:(p:Pro
   return <Card className="group overflow-hidden">
     <Link to={`/product/${product.slug}`} className="block">
       <div className="relative aspect-[4/3] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
-        {product.image_url && <img src={product.image_url} alt={product.name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />}
+        {product.image_url && <img src={product.image_url} srcSet={`${product.image_url.replace('w=1600','w=640')} 640w, ${product.image_url.replace('w=1600','w=1024')} 1024w, ${product.image_url} 1600w`} sizes="(max-width:768px) 50vw, 25vw" alt={product.name} loading="lazy" className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />}
         {off>0 && <span className="absolute left-3 top-3"><Badge tone="red">-{off}%</Badge></span>}
         {product.stock===0 && <span className="absolute right-3 top-3"><Badge tone="zinc">Out of stock</Badge></span>}
       </div>

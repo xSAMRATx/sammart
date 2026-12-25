@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Controllers\Api;
+use App\Enums\CouponType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\UserRole;
@@ -91,6 +92,48 @@ class AdminController extends ApiController
    $data = $request->validate(['shop_name'=>['nullable','string','max:100'],'currency_code'=>['nullable','string','size:3'],'currency_symbol'=>['nullable','string','max:10'],'delivery_charge'=>['nullable','numeric','min:0'],'free_delivery_above'=>['nullable','numeric','min:0']]);
    foreach ($data as $k=>$v) if ($v !== null) Setting::set($k,(string)$v);
    return $this->ok(Setting::query()->pluck('value','key'),'Settings updated');
+ }
+
+ public function analytics(): JsonResponse
+ {
+   $days = collect(range(6,0))->map(fn($i)=>now()->subDays($i)->toDateString());
+   $sales = Order::query()->where('payment_status',PaymentStatus::Paid)
+     ->where('created_at','>=',now()->subDays(6)->startOfDay())
+     ->selectRaw('DATE(created_at) as day, SUM(total) as total, COUNT(*) as orders')
+     ->groupBy('day')->get()->keyBy('day');
+   $top = \App\Models\OrderItem::query()->selectRaw('product_name, SUM(quantity) as sold, SUM(line_total) as revenue')
+     ->groupBy('product_name')->orderByDesc('sold')->take(5)->get();
+   return $this->ok([
+     'daily_sales'=>$days->map(fn($d)=>['day'=>$d,'total'=>(float)($sales[$d]->total ?? 0),'orders'=>(int)($sales[$d]->orders ?? 0)])->values(),
+     'top_products'=>$top,
+     'orders_by_status'=>Order::query()->selectRaw('status, COUNT(*) as count')->groupBy('status')->get()
+       ->map(fn($r)=>['status'=>$r->status->value,'count'=>(int)$r->count]),
+     'revenue_by_method'=>Order::query()->where('payment_status',PaymentStatus::Paid)
+       ->selectRaw('payment_method, SUM(total) as total')->groupBy('payment_method')->get()
+       ->map(fn($r)=>['method'=>$r->payment_method->value,'total'=>(float)$r->total]),
+   ]);
+ }
+ public function storeCoupon(Request $request): JsonResponse
+ {
+   $data = $request->validate(['code'=>['required','string','max:50','unique:coupons,code'],
+     'type'=>['required',Rule::enum(CouponType::class)],'value'=>['required','numeric','min:0'],
+     'min_order'=>['nullable','numeric','min:0'],'usage_limit'=>['nullable','integer','min:1'],
+     'expires_at'=>['nullable','date'],'is_active'=>['nullable','boolean']]);
+   $data['code'] = strtoupper($data['code']);
+   return $this->ok(new CouponResource(Coupon::create($data)),'Coupon created',201);
+ }
+ public function destroyCoupon(Coupon $coupon): JsonResponse { $coupon->delete(); return $this->ok(null,'Coupon deleted'); }
+ public function updateCategory(Request $request, Category $category): JsonResponse
+ {
+   $data = $request->validate(['name'=>['required','string','max:100'],'image_url'=>['nullable','url','max:500'],'is_active'=>['nullable','boolean']]);
+   $category->update($data);
+   return $this->ok($category,'Category updated');
+ }
+ public function destroyCategory(Category $category): JsonResponse
+ {
+   abort_if($category->products()->exists(),422,'Category has products. Move them first.');
+   $category->delete();
+   return $this->ok(null,'Category deleted');
  }
  private function productData(Request $request): array
  {

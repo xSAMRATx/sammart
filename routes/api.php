@@ -1,5 +1,7 @@
 <?php
+use App\Http\Controllers\Api\AddressController;
 use App\Http\Controllers\Api\AdminController;
+use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
@@ -33,7 +35,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/wishlist',[WishlistController::class,'index']);
     Route::post('/wishlist/{product}',[WishlistController::class,'toggle']);
     Route::post('/products/{product}/reviews',[ReviewController::class,'store']);
+    Route::post('/orders/{order}/stripe-checkout',[PaymentController::class,'checkout']);
+    Route::get('/addresses',[AddressController::class,'index']);
+    Route::post('/addresses',[AddressController::class,'store']);
+    Route::delete('/addresses/{address}',[AddressController::class,'destroy']);
 });
+
+Route::post('/stripe/webhook',[PaymentController::class,'webhook']);
 
 // Admin
 Route::middleware(['auth:sanctum','admin'])->prefix('admin')->group(function () {
@@ -47,6 +55,11 @@ Route::middleware(['auth:sanctum','admin'])->prefix('admin')->group(function () 
     Route::get('/categories',[AdminController::class,'categories']);
     Route::post('/categories',[AdminController::class,'storeCategory']);
     Route::get('/coupons',[AdminController::class,'coupons']);
+    Route::post('/coupons',[AdminController::class,'storeCoupon']);
+    Route::delete('/coupons/{coupon}',[AdminController::class,'destroyCoupon']);
+    Route::patch('/categories/{category}',[AdminController::class,'updateCategory']);
+    Route::delete('/categories/{category}',[AdminController::class,'destroyCategory']);
+    Route::get('/analytics',[AdminController::class,'analytics']);
     Route::get('/customers',[AdminController::class,'customers']);
     Route::get('/settings',[AdminController::class,'settings']);
     Route::patch('/settings',[AdminController::class,'updateSettings']);
