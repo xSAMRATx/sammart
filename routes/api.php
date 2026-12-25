@@ -32,6 +32,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/orders',[OrderController::class,'store']);
     Route::get('/orders/{order}',[OrderController::class,'show']);
     Route::post('/orders/{order}/cancel',[OrderController::class,'cancel']);
+    Route::get('/orders/{order}/invoice',[OrderController::class,'invoice']);
     Route::get('/wishlist',[WishlistController::class,'index']);
     Route::post('/wishlist/{product}',[WishlistController::class,'toggle']);
     Route::post('/products/{product}/reviews',[ReviewController::class,'store']);

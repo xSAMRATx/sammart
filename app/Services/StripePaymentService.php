@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 class StripePaymentService
 {
+ public function __construct(private OrderNotificationService $notifications) {}
  public function checkoutUrl(Order $order): string
  {
    $secret = config('services.stripe.secret');
@@ -71,6 +72,8 @@ class StripePaymentService
          || (int)($session['metadata']['order_id'] ?? 0) !== $order->id) return false;
      $payment->update(['status'=>PaymentStatus::Paid,'gateway_payment_id'=>$session['payment_intent'] ?? null,'paid_at'=>now()]);
      $order->update(['payment_status'=>PaymentStatus::Paid]);
+     $order->load(['items','user']);
+     $this->notifications->send($order,'paid');
      return true;
    });
  }
@@ -81,7 +84,12 @@ class StripePaymentService
      if (!$payment) return false;
      if ((int)($charge['amount_refunded'] ?? 0) < (int)($charge['amount'] ?? 0)) return true;
      $payment->update(['status'=>PaymentStatus::Refunded]);
-     $payment->order->update(['payment_status'=>PaymentStatus::Refunded]);
+     $order = $payment->order;
+     if ($order->payment_status !== PaymentStatus::Refunded) {
+       $order->update(['payment_status'=>PaymentStatus::Refunded]);
+       $order->load(['items','user']);
+       $this->notifications->send($order,'refunded');
+     }
      return true;
    });
  }

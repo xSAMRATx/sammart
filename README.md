@@ -10,7 +10,7 @@ SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https:
 - Shop with advanced search/filter (category, price range, rating, in-stock), sorting and pagination
 - Product details with variants, stock, reviews and related products
 - Cart with coupon codes and server-calculated totals
-- Wishlist page, address book, checkout (Cash on Delivery + Stripe card), order tracking timeline, cancel order
+- Wishlist page, address book, checkout (Cash on Delivery + Stripe card), order tracking timeline, cancel order, invoice PDF download
 - Reviews from delivered buyers only
 
 **Admin**
@@ -24,7 +24,9 @@ SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https:
 - Order item name/price snapshots, coupon usage tracking, stock restore on cancel
 - Reusable React UI components (`Button`, `Input`, `Modal`, `Pagination`, `ProductCard`...)
 - Dark/light mode, fully responsive Tailwind UI
-- Feature tests covering catalog, auth, cart, coupon, checkout, cancel and admin flows
+- Queued email notifications for order placed, status, paid and refund events
+- Feature tests covering catalog, auth, cart, coupon, checkout, cancel, invoice/email and admin flows
+- GitHub Actions CI (tests, typecheck, build) + CD deploy-hook prep for Render
 
 ## Tech Stack
 
@@ -65,7 +67,7 @@ Coupon codes: `WELCOME10` (10% off over Tk 1000), `SAMMART200` (Tk 200 off over 
 
 ```bash
 php artisan test
-npx tsc --noEmit
+npm run typecheck
 npm run build
 ```
 
@@ -73,9 +75,13 @@ npm run build
 
 - [x] Phase 1: Scaffold, catalog, auth, cart, coupon, COD checkout, orders, admin
 - [x] Phase 2: Stripe test payment with verified webhook (success redirect never marks paid), analytics, advanced filters
-- [ ] Phase 2b: Invoice PDF, email notifications
-- [ ] Phase 3: Address book, email notifications, admin charts
-- [ ] Phase 4: Live demo deployment
+- [x] Phase 2b: Invoice PDF, queued email notifications
+- [x] Phase 3: Address book, admin analytics/charts, advanced filters
+- [ ] Phase 4: Live demo deployment (Render + Neon guide in `docs/DEPLOYMENT.md`)
+
+## CI/CD & Deployment
+
+CI/CD workflows are prepared in `docs/github-actions/`; copy them to `.github/workflows/` once to activate (token workflow-scope limit). CI then runs tests, TypeScript check and build on push/PR; CD triggers Render after green CI when `RENDER_DEPLOY_HOOK_URL` secret is set. Full free-demo guide: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## License
 

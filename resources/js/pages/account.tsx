@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, apiError } from '../lib/api';
+import { api, apiError, downloadFile } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime, money } from '../lib/format';
 import { CartItem, CartSummary, Order, Paginated } from '../lib/types';
@@ -241,9 +241,12 @@ export function OrderDetailsPage() {
         <p className="font-semibold">{o.customer_name} · {o.customer_phone}</p>
         <p className="text-zinc-600 dark:text-zinc-300">{o.shipping_address}, {o.city}</p>
       </Card>
-      {['pending', 'confirmed'].includes(o.status) && (
-        <Button variant="danger" className="mt-6" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Cancel Order</Button>
-      )}
+      <div className="mt-6 flex flex-wrap gap-3">
+        {o.status !== 'cancelled' && <Button variant="secondary" onClick={() => downloadFile(`/orders/${o.id}/invoice`, `invoice-${o.order_code}.pdf`).catch((e) => setMessage(apiError(e)))}>⬇ Download Invoice PDF</Button>}
+        {['pending', 'confirmed'].includes(o.status) && (
+          <Button variant="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>Cancel Order</Button>
+        )}
+      </div>
     </div>
   );
 }
