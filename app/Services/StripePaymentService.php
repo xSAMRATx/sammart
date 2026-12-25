@@ -52,6 +52,21 @@ class StripePaymentService
    ]);
    return $response->json('url');
  }
+ // Full refund at the gateway first. Manual/COD payments have no gateway id,
+ // so there is nothing to call and the caller just records the refund.
+ public function refund(Order $order): void
+ {
+   $payment = $order->payments()->where('status',PaymentStatus::Paid)->latest()->first();
+   if (!$payment?->gateway_payment_id) return;
+   $secret = config('services.stripe.secret');
+   if (!$secret) throw ValidationException::withMessages(['payment_status'=>['Card refund is not configured yet, so this order was not marked refunded.']]);
+   $response = Http::asForm()->withToken($secret)
+     ->withHeaders(['Idempotency-Key'=>'sammart-refund-'.$payment->id])
+     ->post('https://api.stripe.com/v1/refunds',['payment_intent'=>$payment->gateway_payment_id]);
+   if (!$response->successful() || !in_array($response->json('status'),['succeeded','pending'],true)) {
+     throw ValidationException::withMessages(['payment_status'=>['Stripe could not refund this payment, so the order was not marked refunded.']]);
+   }
+ }
  public function handleWebhook(string $payload, ?string $signature): bool
  {
    $secret = config('services.stripe.webhook_secret');

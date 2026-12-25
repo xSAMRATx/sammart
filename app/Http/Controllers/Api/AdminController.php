@@ -7,10 +7,12 @@ use App\Enums\UserRole;
 use App\Http\Resources\CouponResource;
 use App\Http\Resources\OrderResource;
 use App\Http\Resources\ProductResource;
+use App\Http\Resources\ProductVariantResource;
 use App\Models\Category;
 use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -18,12 +20,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Services\OrderNotificationService;
 use App\Services\OrderService;
+use App\Services\StripePaymentService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 class AdminController extends ApiController
 {
- public function __construct(private OrderNotificationService $notifications, private OrderService $orders) {}
+ public function __construct(private OrderNotificationService $notifications, private OrderService $orders, private StripePaymentService $stripe) {}
  public function dashboard(): JsonResponse
  {
    return $this->ok([
@@ -40,7 +43,7 @@ class AdminController extends ApiController
  }
  public function products(Request $request): JsonResponse
  {
-   $q = Product::query()->with('category')->latest();
+   $q = Product::query()->with(['category','variants'])->latest();
    if ($request->filled('search')) $q->where('name','like','%'.$request->string('search').'%');
    return $this->ok(ProductResource::collection($q->paginate(15))->response()->getData(true));
  }
@@ -60,6 +63,23 @@ class AdminController extends ApiController
    $product->delete();
    return $this->ok(null,'Product deleted');
  }
+ public function storeVariant(Request $request, Product $product): JsonResponse
+ {
+   $variant = $product->variants()->create($this->variantData($request, $product));
+   return $this->ok(new ProductVariantResource($variant),'Variant created',201);
+ }
+ public function updateVariant(Request $request, Product $product, ProductVariant $variant): JsonResponse
+ {
+   abort_if($variant->product_id !== $product->id, 404);
+   $variant->update($this->variantData($request, $product, $variant));
+   return $this->ok(new ProductVariantResource($variant),'Variant updated');
+ }
+ public function destroyVariant(Product $product, ProductVariant $variant): JsonResponse
+ {
+   abort_if($variant->product_id !== $product->id, 404);
+   $variant->delete();
+   return $this->ok(null,'Variant deleted');
+ }
  public function orders(Request $request): JsonResponse
  {
    $data = $request->validate(['status'=>['nullable',Rule::enum(OrderStatus::class)]]);
@@ -76,6 +96,10 @@ class AdminController extends ApiController
    if ($newStatus === OrderStatus::Cancelled && $order->status !== OrderStatus::Cancelled) {
      if ($newPayment !== $order->payment_status) throw ValidationException::withMessages(['payment_status'=>['Refund the payment before cancelling this order.']]);
      return $this->ok(new OrderResource($this->orders->cancel($order)->load(['items','user'])),'Order updated');
+   }
+   if ($newPayment === PaymentStatus::Refunded && $order->payment_status === PaymentStatus::Paid
+       && $order->status !== OrderStatus::Cancelled) {
+     $this->stripe->refund($order);
    }
    $order = DB::transaction(function() use ($order,$newStatus,$newPayment) {
      $order = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -107,7 +131,8 @@ class AdminController extends ApiController
        $order->payments()->where('status',PaymentStatus::Paid)->update(['status'=>PaymentStatus::Refunded]);
      }
      $order->load(['items','user']);
-     if ($newPayment === PaymentStatus::Paid && $oldPayment !== PaymentStatus::Paid) $this->notifications->send($order,'paid');
+     if ($newPayment === PaymentStatus::Refunded && $oldPayment !== PaymentStatus::Refunded) $this->notifications->send($order,'refunded');
+     elseif ($newPayment === PaymentStatus::Paid && $oldPayment !== PaymentStatus::Paid) $this->notifications->send($order,'paid');
      elseif ($newStatus !== $oldStatus) $this->notifications->send($order,'status');
      return $order;
    });
@@ -182,6 +207,14 @@ class AdminController extends ApiController
    abort_if($category->products()->exists(),422,'Category has products. Move them first.');
    $category->delete();
    return $this->ok(null,'Category deleted');
+ }
+ private function variantData(Request $request, Product $product, ?ProductVariant $variant = null): array
+ {
+   return $request->validate([
+     'name'=>['required','string','max:100',
+       Rule::unique('product_variants','name')->where('product_id',$product->id)->ignore($variant?->id)],
+     'price'=>['required','numeric','min:0'],'stock'=>['required','integer','min:0'],
+   ]);
  }
  private function productData(Request $request): array
  {

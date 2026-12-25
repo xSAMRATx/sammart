@@ -15,7 +15,8 @@ SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https:
 
 **Admin**
 - Dashboard + Analytics: 7-day paid sales chart, top products, orders by status, revenue by method
-- Product/category/coupon CRUD, order status + payment management, customer list
+- Product (with variant) / category / coupon CRUD, order status + payment management, customer list
+- Refund button on paid orders: card payments are refunded at Stripe first (a failed gateway refund never marks the order refunded), COD/manual payments are recorded + emailed
 - Shop settings as center of truth (currency code/symbol, delivery charge, free-delivery threshold — storefront, invoice and email all follow it)
 
 **Engineering**
