@@ -14,7 +14,7 @@ class OrderNotificationMail extends Mailable implements ShouldQueue
  public function __construct(public Order $order, public string $event) {}
  public function envelope(): Envelope
  {
-  $shop = Setting::get('shop_name', config('app.name', 'SamMart'));
+  $shop = Setting::get('shop_name');
   $subject = match ($this->event) {
    'placed' => $shop.' order '.$this->order->order_code.' received',
    'paid' => $shop.' payment confirmed for '.$this->order->order_code,
@@ -26,8 +26,8 @@ class OrderNotificationMail extends Mailable implements ShouldQueue
  public function content(): Content
  {
   return new Content(view: 'emails.order-notification', with: [
-   'shop' => Setting::get('shop_name', config('app.name', 'SamMart')),
-   'currency' => Setting::get('currency_symbol', Setting::get('currency_code', '')),
+   'shop' => Setting::get('shop_name'),
+   'currency' => Setting::get('currency_symbol'),
    'orderUrl' => url('/orders/'.$this->order->id),
   ]);
  }

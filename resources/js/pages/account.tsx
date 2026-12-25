@@ -3,8 +3,9 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiError, downloadFile } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { dateTime, money } from '../lib/format';
-import { CartItem, CartSummary, Order, Paginated } from '../lib/types';
+import { dateTime } from '../lib/format';
+import { useShop } from '../lib/shop';
+import { Address, CartItem, CartSummary, Order, Paginated } from '../lib/types';
 import { Badge, Button, Card, EmptyState, Input, Pagination, ProductCard, Select, statusTone } from '../components/ui';
 import { useAddToCart } from './shop';
 import { Product } from '../lib/types';
@@ -26,7 +27,7 @@ export function LoginPage() {
       <Input label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       <Input label="Password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
-      <Button className="w-full py-3" disabled={busy}>{busy ? 'Logging in...' : 'Login'}</Button>
+      <Button type="submit" className="w-full py-3" disabled={busy}>{busy ? 'Logging in...' : 'Login'}</Button>
       <p className="text-center text-sm text-zinc-500">Demo admin: admin@sammart.test / password</p>
       <p className="text-center text-sm">New here? <Link to="/register" className="font-bold text-brand-600">Create account</Link></p>
     </form></AuthShell>;
@@ -46,12 +47,13 @@ export function RegisterPage() {
       <Input label="Password" type="password" required minLength={8} value={form.password} onChange={set('password')} />
       <Input label="Confirm Password" type="password" required value={form.confirm} onChange={set('confirm')} />
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
-      <Button className="w-full py-3" disabled={busy}>{busy ? 'Creating...' : 'Register'}</Button>
+      <Button type="submit" className="w-full py-3" disabled={busy}>{busy ? 'Creating...' : 'Register'}</Button>
       <p className="text-center text-sm">Already have an account? <Link to="/login" className="font-bold text-brand-600">Login</Link></p>
     </form></AuthShell>;
 }
 
 export function CartPage() {
+  const { money } = useShop();
   const qc = useQueryClient(); const navigate = useNavigate();
   const [coupon, setCoupon] = useState(''); const [summary, setSummary] = useState<CartSummary | null>(null);
   const [message, setMessage] = useState('');
@@ -81,9 +83,9 @@ export function CartPage() {
               </div>
               <div className="flex flex-col items-end justify-between">
                 <div className="flex items-center gap-2">
-                  <Button variant="secondary" onClick={() => update.mutate({ id: item.id, quantity: Math.max(1, item.quantity - 1) })}>−</Button>
+                  <Button variant="secondary" aria-label="Decrease quantity" onClick={() => update.mutate({ id: item.id, quantity: Math.max(1, item.quantity - 1) })}>−</Button>
                   <span className="w-6 text-center font-bold">{item.quantity}</span>
-                  <Button variant="secondary" onClick={() => update.mutate({ id: item.id, quantity: item.quantity + 1 })}>+</Button>
+                  <Button variant="secondary" aria-label="Increase quantity" onClick={() => update.mutate({ id: item.id, quantity: item.quantity + 1 })}>+</Button>
                 </div>
                 <p className="font-extrabold">{money(item.line_total)}</p>
                 <button onClick={() => remove.mutate(item.id)} className="text-sm font-semibold text-red-600">Remove</button>
@@ -94,7 +96,7 @@ export function CartPage() {
         <Card className="h-fit p-6">
           <h2 className="text-lg font-black">Order Summary</h2>
           <div className="mt-4 flex gap-2">
-            <Input placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value)} />
+            <Input aria-label="Coupon code" placeholder="Coupon code" value={coupon} onChange={(e) => setCoupon(e.target.value)} />
             <Button variant="secondary" disabled={!coupon || applyCoupon.isPending} onClick={() => applyCoupon.mutate()}>Apply</Button>
           </div>
           <p className="mt-2 text-xs text-zinc-500">Try WELCOME10 or SAMMART200</p>
@@ -112,11 +114,13 @@ export function CartPage() {
 }
 
 export function CheckoutPage() {
+  const { money } = useShop();
   const { user } = useAuth(); const navigate = useNavigate(); const qc = useQueryClient();
   const coupon = new URLSearchParams(location.search).get('coupon') ?? '';
   const [form, setForm] = useState({ customer_name: user?.name ?? '', customer_phone: '', shipping_address: '', city: 'Dhaka', note: '', payment_method: 'cod' });
   const [error, setError] = useState('');
   const cart = useQuery({ queryKey: ['cart'], queryFn: async () => (await api.get('/cart')).data.data });
+  const addresses = useQuery({ queryKey: ['addresses'], queryFn: async () => (await api.get('/addresses')).data.data as Address[] });
   const summary = useQuery({ queryKey: ['summary', coupon], queryFn: async () => (await api.post('/cart/summary', { coupon_code: coupon || undefined })).data.data as CartSummary });
   const place = useMutation({ mutationFn: async () => {
       const r = await api.post('/orders', { ...form, coupon_code: coupon || undefined });
@@ -137,6 +141,15 @@ export function CheckoutPage() {
       <form onSubmit={(e) => { e.preventDefault(); place.mutate(); }} className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="space-y-4 p-6 lg:col-span-2">
           <h2 className="text-lg font-black">Delivery Information</h2>
+          {addresses.data && addresses.data.length > 0 && (
+            <Select label="Saved Address" defaultValue="" onChange={(e) => {
+              const a = addresses.data?.find((x) => x.id === Number(e.target.value));
+              if (a) setForm({ ...form, customer_name: a.name, customer_phone: a.phone, shipping_address: a.address, city: a.city });
+            }}>
+              <option value="">Choose a saved address...</option>
+              {addresses.data.map((a) => <option key={a.id} value={a.id}>{a.name} — {a.address}, {a.city}{a.is_default ? ' (default)' : ''}</option>)}
+            </Select>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Full Name" required value={form.customer_name} onChange={set('customer_name')} />
             <Input label="Phone" required placeholder="01XXXXXXXXX" value={form.customer_phone} onChange={set('customer_phone')} />
@@ -158,7 +171,7 @@ export function CheckoutPage() {
             <div className="flex justify-between"><dt>Delivery</dt><dd className="font-semibold">{summary.data.delivery_charge === 0 ? 'FREE' : money(summary.data.delivery_charge)}</dd></div>
             <div className="flex justify-between border-t border-zinc-200 pt-3 text-base font-black dark:border-zinc-800"><dt>Total</dt><dd>{money(summary.data.total)}</dd></div>
           </dl>}
-          <Button className="mt-6 w-full py-3" disabled={place.isPending}>{place.isPending ? 'Placing order...' : 'Place Order'}</Button>
+          <Button type="submit" className="mt-6 w-full py-3" disabled={place.isPending}>{place.isPending ? 'Placing order...' : 'Place Order'}</Button>
         </Card>
       </form>
     </div>
@@ -166,6 +179,7 @@ export function CheckoutPage() {
 }
 
 export function OrdersPage() {
+  const { money } = useShop();
   const [page, setPage] = useState(1);
   const orders = useQuery({ queryKey: ['orders', page], queryFn: async () => (await api.get('/orders', { params: { page } })).data.data as Paginated<Order> });
   if (orders.isLoading) return <p className="text-center text-zinc-500">Loading orders...</p>;
@@ -189,6 +203,7 @@ export function OrdersPage() {
 }
 
 export function OrderDetailsPage() {
+  const { money } = useShop();
   const { id } = useParams(); const qc = useQueryClient(); const [message, setMessage] = useState('');
   const order = useQuery({ queryKey: ['order', id], queryFn: async () => (await api.get(`/orders/${id}`)).data.data as Order });
   const cancel = useMutation({ mutationFn: () => api.post(`/orders/${id}/cancel`),
@@ -279,6 +294,57 @@ export function PaymentResultPage({ success }: { success: boolean }) {
       <div className="mt-6 flex justify-center gap-3">
         {orderId && <Link to={`/orders/${orderId}`}><Button>View Order</Button></Link>}
         <Link to="/shop"><Button variant="secondary">Continue Shopping</Button></Link>
+      </div>
+    </div>
+  );
+}
+
+export function AddressesPage() {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({ name: '', phone: '', address: '', city: 'Dhaka', is_default: false });
+  const [message, setMessage] = useState('');
+  const addresses = useQuery({ queryKey: ['addresses'], queryFn: async () => (await api.get('/addresses')).data.data as Address[] });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['addresses'] });
+  const create = useMutation({ mutationFn: () => api.post('/addresses', form),
+    onSuccess: () => { setForm({ name: '', phone: '', address: '', city: 'Dhaka', is_default: false }); setMessage('Address saved ✓'); refresh(); },
+    onError: (e) => setMessage(apiError(e)) });
+  const remove = useMutation({ mutationFn: (id: number) => api.delete(`/addresses/${id}`),
+    onSuccess: refresh, onError: (e) => setMessage(apiError(e)) });
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  return (
+    <div className="mx-auto max-w-3xl">
+      <h1 className="text-3xl font-black">My Addresses</h1>
+      <p className="mt-1 text-sm text-zinc-500">Saved addresses can be picked at checkout.</p>
+      {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+      <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+        <Card className="mt-6 space-y-4 p-6">
+          <h2 className="text-lg font-black">Add Address</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label="Full Name" required value={form.name} onChange={set('name')} />
+            <Input label="Phone" required placeholder="01XXXXXXXXX" value={form.phone} onChange={set('phone')} />
+          </div>
+          <Input label="Address" required value={form.address} onChange={set('address')} />
+          <Input label="City" required value={form.city} onChange={set('city')} />
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={form.is_default} onChange={set('is_default')} className="h-4 w-4 accent-emerald-600" /> Make this my default address</label>
+          <Button type="submit" className="w-full py-3" disabled={create.isPending}>{create.isPending ? 'Saving...' : 'Save Address'}</Button>
+        </Card>
+      </form>
+      <div className="mt-6 space-y-3">
+        {addresses.isLoading ? <p className="text-center text-zinc-500">Loading addresses...</p>
+          : !addresses.data || addresses.data.length === 0
+            ? <EmptyState title="No saved addresses" text="Add one above to use it at checkout." />
+            : addresses.data.map((a) => (
+              <Card key={a.id} className="flex flex-wrap items-center gap-3 p-5">
+                <div className="flex-1">
+                  <p className="font-black">{a.name} <span className="font-normal text-zinc-500">· {a.phone}</span></p>
+                  <p className="text-sm text-zinc-500">{a.address}, {a.city}</p>
+                </div>
+                {a.is_default && <Badge tone="green">Default</Badge>}
+                <Button variant="danger" onClick={() => remove.mutate(a.id)}>Delete</Button>
+              </Card>
+            ))}
       </div>
     </div>
   );

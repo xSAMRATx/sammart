@@ -17,22 +17,25 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Services\OrderNotificationService;
+use App\Services\OrderService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 class AdminController extends ApiController
 {
- public function __construct(private OrderNotificationService $notifications) {}
+ public function __construct(private OrderNotificationService $notifications, private OrderService $orders) {}
  public function dashboard(): JsonResponse
  {
    return $this->ok([
      'stats'=>[
-       'revenue'=>(float)Order::query()->where('payment_status',PaymentStatus::Paid)->sum('total'),
+       'revenue'=>(float)Order::query()->where('payment_status',PaymentStatus::Paid)->where('status','!=',OrderStatus::Cancelled)->sum('total'),
        'orders'=>Order::count(),'products'=>Product::count(),
        'customers'=>User::query()->where('role',UserRole::Customer)->count(),
        'pending_orders'=>Order::query()->where('status',OrderStatus::Pending)->count(),
-       'low_stock'=>Product::query()->where('stock','<=',5)->count(),
+       'low_stock'=>Product::query()->where('is_active',true)->where('stock','<=',5)->count(),
      ],
      'recent_orders'=>OrderResource::collection(Order::query()->with(['items','user'])->latest()->take(8)->get()),
-     'low_stock_products'=>ProductResource::collection(Product::query()->where('stock','<=',5)->with('category')->orderBy('stock')->take(8)->get()),
+     'low_stock_products'=>ProductResource::collection(Product::query()->where('is_active',true)->where('stock','<=',5)->with('category')->orderBy('stock')->take(8)->get()),
    ]);
  }
  public function products(Request $request): JsonResponse
@@ -67,14 +70,47 @@ class AdminController extends ApiController
  public function updateOrderStatus(Request $request, Order $order): JsonResponse
  {
    $data = $request->validate(['status'=>['required',Rule::enum(OrderStatus::class)],'payment_status'=>['nullable',Rule::enum(PaymentStatus::class)]]);
-   $oldStatus = $order->status; $oldPayment = $order->payment_status;
-   $order->update($data);
-   if ($order->payment_status === PaymentStatus::Paid) {
-     $order->payments()->where('status',PaymentStatus::Pending)->update(['status'=>PaymentStatus::Paid,'paid_at'=>now()]);
+   $newStatus = OrderStatus::from($data['status']);
+   $newPayment = isset($data['payment_status']) ? PaymentStatus::from($data['payment_status']) : $order->payment_status;
+   // Cancel goes through OrderService: stock + coupon restore, paid guard, email.
+   if ($newStatus === OrderStatus::Cancelled && $order->status !== OrderStatus::Cancelled) {
+     if ($newPayment !== $order->payment_status) throw ValidationException::withMessages(['payment_status'=>['Refund the payment before cancelling this order.']]);
+     return $this->ok(new OrderResource($this->orders->cancel($order)->load(['items','user'])),'Order updated');
    }
-   $order->load(['items','user']);
-   if ($order->payment_status === PaymentStatus::Paid && $oldPayment !== PaymentStatus::Paid) $this->notifications->send($order,'paid');
-   elseif ($order->status !== $oldStatus) $this->notifications->send($order,'status');
+   $order = DB::transaction(function() use ($order,$newStatus,$newPayment) {
+     $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+     $flow = [OrderStatus::Pending,OrderStatus::Confirmed,OrderStatus::Processing,OrderStatus::Shipped,OrderStatus::Delivered];
+     if ($order->status === OrderStatus::Cancelled && $newStatus !== OrderStatus::Cancelled) {
+       throw ValidationException::withMessages(['status'=>['A cancelled order cannot be reopened.']]);
+     }
+     if ($newStatus !== OrderStatus::Cancelled
+         && array_search($newStatus,$flow,true) < array_search($order->status,$flow,true)) {
+       throw ValidationException::withMessages(['status'=>['Order status cannot move backwards.']]);
+     }
+     if ($newPayment !== $order->payment_status) {
+       $allowed = match($order->payment_status) {
+         PaymentStatus::Pending => [PaymentStatus::Paid,PaymentStatus::Failed],
+         PaymentStatus::Failed => [PaymentStatus::Paid],
+         PaymentStatus::Paid => [PaymentStatus::Refunded],
+         PaymentStatus::Refunded => [],
+       };
+       if ($order->status === OrderStatus::Cancelled || !in_array($newPayment,$allowed,true)) {
+         throw ValidationException::withMessages(['payment_status'=>['This payment status change is not allowed.']]);
+       }
+     }
+     $oldStatus = $order->status; $oldPayment = $order->payment_status;
+     $order->update(['status'=>$newStatus,'payment_status'=>$newPayment]);
+     if ($newPayment === PaymentStatus::Paid) {
+       $order->payments()->where('status',PaymentStatus::Pending)->update(['status'=>PaymentStatus::Paid,'paid_at'=>now()]);
+     }
+     if ($newPayment === PaymentStatus::Refunded) {
+       $order->payments()->where('status',PaymentStatus::Paid)->update(['status'=>PaymentStatus::Refunded]);
+     }
+     $order->load(['items','user']);
+     if ($newPayment === PaymentStatus::Paid && $oldPayment !== PaymentStatus::Paid) $this->notifications->send($order,'paid');
+     elseif ($newStatus !== $oldStatus) $this->notifications->send($order,'status');
+     return $order;
+   });
    return $this->ok(new OrderResource($order),'Order updated');
  }
  public function categories(): JsonResponse { return $this->ok(Category::query()->withCount('products')->orderBy('name')->get()); }
@@ -87,7 +123,9 @@ class AdminController extends ApiController
  public function coupons(): JsonResponse { return $this->ok(CouponResource::collection(Coupon::query()->latest()->get())); }
  public function customers(): JsonResponse
  {
-   return $this->ok(User::query()->where('role',UserRole::Customer)->withCount('orders')->latest()->paginate(15));
+   $customers = User::query()->where('role',UserRole::Customer)->withCount('orders')->latest()->paginate(15)
+     ->through(fn(User $u)=>['id'=>$u->id,'name'=>$u->name,'email'=>$u->email,'orders_count'=>$u->orders_count,'created_at'=>$u->created_at?->toISOString()]);
+   return $this->ok($customers);
  }
  public function settings(): JsonResponse
  {
@@ -95,37 +133,41 @@ class AdminController extends ApiController
  }
  public function updateSettings(Request $request): JsonResponse
  {
-   $data = $request->validate(['shop_name'=>['nullable','string','max:100'],'currency_code'=>['nullable','string','size:3'],'currency_symbol'=>['nullable','string','max:10'],'delivery_charge'=>['nullable','numeric','min:0'],'free_delivery_above'=>['nullable','numeric','min:0']]);
-   foreach ($data as $k=>$v) if ($v !== null) Setting::set($k,(string)$v);
+   $data = $request->validate(['shop_name'=>['nullable','string','max:100'],'currency_code'=>['nullable','string','size:3','alpha'],'currency_symbol'=>['nullable','string','max:10'],'delivery_charge'=>['nullable','numeric','min:0'],'free_delivery_above'=>['nullable','numeric','min:0']]);
+   foreach ($data as $k=>$v) if ($v !== null) Setting::set($k,$k === 'currency_code' ? strtoupper((string)$v) : (string)$v);
    return $this->ok(Setting::query()->pluck('value','key'),'Settings updated');
  }
 
  public function analytics(): JsonResponse
  {
    $days = collect(range(6,0))->map(fn($i)=>now()->subDays($i)->toDateString());
-   $sales = Order::query()->where('payment_status',PaymentStatus::Paid)
+   $sales = Order::query()->where('payment_status',PaymentStatus::Paid)->where('status','!=',OrderStatus::Cancelled)
      ->where('created_at','>=',now()->subDays(6)->startOfDay())
      ->selectRaw('DATE(created_at) as day, SUM(total) as total, COUNT(*) as orders')
      ->groupBy('day')->get()->keyBy('day');
-   $top = \App\Models\OrderItem::query()->selectRaw('product_name, SUM(quantity) as sold, SUM(line_total) as revenue')
-     ->groupBy('product_name')->orderByDesc('sold')->take(5)->get();
+   $top = \App\Models\OrderItem::query()
+     ->join('orders','orders.id','=','order_items.order_id')
+     ->where('orders.status','!=',OrderStatus::Cancelled)
+     ->selectRaw('order_items.product_name, SUM(order_items.quantity) as sold, SUM(order_items.line_total) as revenue')
+     ->groupBy('order_items.product_name')->orderByDesc('sold')->take(5)->get();
    return $this->ok([
      'daily_sales'=>$days->map(fn($d)=>['day'=>$d,'total'=>(float)($sales[$d]->total ?? 0),'orders'=>(int)($sales[$d]->orders ?? 0)])->values(),
      'top_products'=>$top,
      'orders_by_status'=>Order::query()->selectRaw('status, COUNT(*) as count')->groupBy('status')->get()
        ->map(fn($r)=>['status'=>$r->status->value,'count'=>(int)$r->count]),
-     'revenue_by_method'=>Order::query()->where('payment_status',PaymentStatus::Paid)
+     'revenue_by_method'=>Order::query()->where('payment_status',PaymentStatus::Paid)->where('status','!=',OrderStatus::Cancelled)
        ->selectRaw('payment_method, SUM(total) as total')->groupBy('payment_method')->get()
        ->map(fn($r)=>['method'=>$r->payment_method->value,'total'=>(float)$r->total]),
    ]);
  }
  public function storeCoupon(Request $request): JsonResponse
  {
+   $request->merge(['code'=>strtoupper((string)$request->input('code'))]);
    $data = $request->validate(['code'=>['required','string','max:50','unique:coupons,code'],
-     'type'=>['required',Rule::enum(CouponType::class)],'value'=>['required','numeric','min:0'],
+     'type'=>['required',Rule::enum(CouponType::class)],
+     'value'=>['required','numeric','min:0',Rule::when($request->input('type') === CouponType::Percent->value,['max:100'])],
      'min_order'=>['nullable','numeric','min:0'],'usage_limit'=>['nullable','integer','min:1'],
      'expires_at'=>['nullable','date'],'is_active'=>['nullable','boolean']]);
-   $data['code'] = strtoupper($data['code']);
    return $this->ok(new CouponResource(Coupon::create($data)),'Coupon created',201);
  }
  public function destroyCoupon(Coupon $coupon): JsonResponse { $coupon->delete(); return $this->ok(null,'Coupon deleted'); }
@@ -146,7 +188,7 @@ class AdminController extends ApiController
    return $request->validate([
      'category_id'=>['required','exists:categories,id'],'name'=>['required','string','max:150'],
      'description'=>['nullable','string','max:3000'],'price'=>['required','numeric','min:0'],
-     'compare_price'=>['nullable','numeric','min:0'],'stock'=>['required','integer','min:0'],
+     'compare_price'=>['nullable','numeric','gt:price'],'stock'=>['required','integer','min:0'],
      'image_url'=>['nullable','url','max:500'],'is_featured'=>['nullable','boolean'],'is_active'=>['nullable','boolean'],
    ]);
  }

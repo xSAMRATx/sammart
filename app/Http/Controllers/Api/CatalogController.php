@@ -13,7 +13,7 @@ class CatalogController extends ApiController
  public function home(): JsonResponse
  {
    return $this->ok([
-     'settings'=>['shop_name'=>Setting::get('shop_name','SamMart'),'currency_code'=>Setting::get('currency_code','BDT'),'currency_symbol'=>Setting::get('currency_symbol','Tk'),'delivery_charge'=>(float)Setting::get('delivery_charge','80'),'free_delivery_above'=>(float)Setting::get('free_delivery_above','2000')],
+     'settings'=>['shop_name'=>Setting::get('shop_name'),'currency_code'=>Setting::get('currency_code'),'currency_symbol'=>Setting::get('currency_symbol'),'delivery_charge'=>(float)Setting::get('delivery_charge'),'free_delivery_above'=>(float)Setting::get('free_delivery_above')],
      'categories'=>CategoryResource::collection(Category::query()->where('is_active',true)->withCount('products')->get()),
      'featured'=>ProductResource::collection(Product::query()->where('is_active',true)->where('is_featured',true)->with('category')->withAvg('reviews','rating')->withCount('reviews')->latest()->take(8)->get()),
      'latest'=>ProductResource::collection(Product::query()->where('is_active',true)->with('category')->withAvg('reviews','rating')->withCount('reviews')->latest()->take(8)->get()),
@@ -33,7 +33,7 @@ class CatalogController extends ApiController
    if (isset($data['max_price'])) $query->where('price','<=',$data['max_price']);
    if (!empty($data['in_stock'])) $query->where('stock','>',0);
    if (!empty($data['featured'])) $query->where('is_featured',true);
-   if (isset($data['min_rating'])) $query->having('reviews_avg_rating','>=',$data['min_rating']);
+   if (isset($data['min_rating'])) $query->whereRaw('(select avg(rating) from reviews where reviews.product_id = products.id) >= CAST(? AS DECIMAL(10,2))',[(float)$data['min_rating']]);
    match($data['sort'] ?? 'latest') {
      'price_low'=>$query->orderBy('price'),'price_high'=>$query->orderByDesc('price'),
      'rating'=>$query->orderByDesc('reviews_avg_rating'),'name'=>$query->orderBy('name'),default=>$query->latest(),

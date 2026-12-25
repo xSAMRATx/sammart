@@ -15,8 +15,8 @@ class InvoiceService
  }
  public function pdf(Order $order): string
  {
-  $shop = Setting::get('shop_name', config('app.name', 'SamMart'));
-  $currency = Setting::get('currency_symbol', Setting::get('currency_code', ''));
+  $shop = Setting::get('shop_name');
+  $currency = Setting::get('currency_symbol');
   $lines = [
    [$shop, 22, true], ['Invoice '.$order->order_code, 15, true],
    ['Date: '.$order->created_at?->format('Y-m-d H:i'), 11, false],

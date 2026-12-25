@@ -11,13 +11,15 @@ class AuthController extends ApiController
 {
  public function register(Request $request): JsonResponse
  {
-   $data = $request->validate(['name'=>['required','string','max:100'],'email'=>['required','email','unique:users,email'],'password'=>['required','string','min:8','confirmed']]);
+   $request->merge(['email'=>strtolower(trim((string)$request->input('email')))]);
+   $data = $request->validate(['name'=>['required','string','max:100'],'email'=>['required','email','max:255','unique:users,email'],'password'=>['required','string','min:8','max:255','confirmed']]);
    $user = User::create([...$data,'role'=>UserRole::Customer]);
    return $this->ok(['user'=>new UserResource($user),'token'=>$user->createToken('sammart')->plainTextToken],'Registered',201);
  }
  public function login(Request $request): JsonResponse
  {
-   $data = $request->validate(['email'=>['required','email'],'password'=>['required','string']]);
+   $request->merge(['email'=>strtolower(trim((string)$request->input('email')))]);
+   $data = $request->validate(['email'=>['required','email','max:255'],'password'=>['required','string','max:255']]);
    $user = User::query()->where('email',$data['email'])->first();
    if (!$user || !Hash::check($data['password'],$user->password)) {
      throw ValidationException::withMessages(['email'=>['Email or password is incorrect.']]);

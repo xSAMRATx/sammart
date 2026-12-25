@@ -1,5 +1,5 @@
 
-import { createContext, ReactNode, useContext, useState } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
 import { api } from './api';
 import { User } from './types';
 interface AuthCtx { user:User|null; login:(email:string,password:string)=>Promise<User>; register:(name:string,email:string,password:string,confirm:string)=>Promise<User>; logout:()=>Promise<void> }
@@ -7,6 +7,11 @@ const Ctx = createContext<AuthCtx>(null!);
 export const useAuth = () => useContext(Ctx);
 export function AuthProvider({ children }: { children:ReactNode }) {
   const [user,setUser] = useState<User|null>(()=>{ try { return JSON.parse(localStorage.getItem('sammart_user') ?? 'null'); } catch { return null; } });
+  useEffect(() => {
+    const clear = () => setUser(null);
+    window.addEventListener('sammart:unauthorized', clear);
+    return () => window.removeEventListener('sammart:unauthorized', clear);
+  }, []);
   const save = (u:User, token:string) => { localStorage.setItem('sammart_token',token); localStorage.setItem('sammart_user',JSON.stringify(u)); setUser(u); return u; };
   const login = async (email:string,password:string) => { const r = await api.post('/login',{email,password}); return save(r.data.data.user, r.data.data.token); };
   const register = async (name:string,email:string,password:string,password_confirmation:string) => { const r = await api.post('/register',{name,email,password,password_confirmation}); return save(r.data.data.user, r.data.data.token); };

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { money } from '../lib/format';
+import { useShop } from '../lib/shop';
 import { Category, Paginated, Product } from '../lib/types';
 import { Badge, Button, Card, EmptyState, Input, Pagination, ProductCard, Select, SkeletonGrid, Stars } from '../components/ui';
 
@@ -25,6 +25,7 @@ export function useAddToCart() {
 }
 
 export function HomePage() {
+  const { money } = useShop();
   const { add, message } = useAddToCart();
   const home = useQuery({ queryKey: ['home'], queryFn: async () => (await api.get('/home')).data.data });
   if (home.isLoading) return <SkeletonGrid />;
@@ -88,12 +89,12 @@ export function ShopPage() {
       <h1 className="text-3xl font-black">Shop</h1>
       {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        <Input placeholder="Search products..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Select value={category} onChange={(e) => set('category', e.target.value)}>
+        <Input aria-label="Search products" placeholder="Search products..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Select aria-label="Category" value={category} onChange={(e) => set('category', e.target.value)}>
           <option value="">All Categories</option>
           {categories.data?.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
         </Select>
-        <Select value={sort} onChange={(e) => set('sort', e.target.value)}>
+        <Select aria-label="Sort products" value={sort} onChange={(e) => set('sort', e.target.value)}>
           <option value="latest">Latest</option><option value="price_low">Price: Low to High</option>
           <option value="price_high">Price: High to Low</option><option value="rating">Top Rated</option><option value="name">Name A-Z</option>
         </Select>
@@ -118,6 +119,7 @@ export function ShopPage() {
 }
 
 export function ProductPage() {
+  const { money } = useShop();
   const { slug } = useParams();
   const { add, message } = useAddToCart();
   const { user } = useAuth();
@@ -165,7 +167,7 @@ export function ProductPage() {
               ))}</div></div>
           )}
           <div className="mt-6 flex items-center gap-3">
-            <Input type="number" min={1} max={99} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} className="w-24" />
+            <Input aria-label="Quantity" type="number" min={1} max={99} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))} className="w-24" />
             <Button disabled={stock === 0} onClick={() => add(product, variantId, quantity)} className="flex-1 py-3">Add to Cart</Button>
             {user && <Button variant="secondary" onClick={() => wishlist.mutate(product.id)}>♥ Wishlist</Button>}
           </div>

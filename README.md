@@ -10,18 +10,18 @@ SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https:
 - Shop with advanced search/filter (category, price range, rating, in-stock), sorting and pagination
 - Product details with variants, stock, reviews and related products
 - Cart with coupon codes and server-calculated totals
-- Wishlist page, address book, checkout (Cash on Delivery + Stripe card), order tracking timeline, cancel order, invoice PDF download
+- Wishlist page, address book (saved-address picker at checkout), checkout (Cash on Delivery + Stripe card), order tracking timeline, cancel order, invoice PDF download
 - Reviews from delivered buyers only
 
 **Admin**
 - Dashboard + Analytics: 7-day paid sales chart, top products, orders by status, revenue by method
 - Product/category/coupon CRUD, order status + payment management, customer list
-- Shop settings as center of truth (currency, delivery charge, free-delivery threshold)
+- Shop settings as center of truth (currency code/symbol, delivery charge, free-delivery threshold — storefront, invoice and email all follow it)
 
 **Engineering**
 - Raw Laravel project (no starter kit), Sanctum token API — same API can serve a mobile app
 - Enums as single source of truth, service layer for cart/order, stock locking on checkout
-- Order item name/price snapshots, coupon usage tracking, stock restore on cancel
+- Order item name/price snapshots, coupon usage tracking, stock + coupon restore on cancel, order/payment lifecycle guards (no backwards status, paid order cannot cancel before refund)
 - Reusable React UI components (`Button`, `Input`, `Modal`, `Pagination`, `ProductCard`...)
 - Dark/light mode, fully responsive Tailwind UI
 - Queued email notifications for order placed, status, paid and refund events

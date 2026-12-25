@@ -13,9 +13,9 @@ class DatabaseSeeder extends Seeder
 {
  public function run(): void
  {
-   foreach (['shop_name'=>'SamMart','currency_code'=>'BDT','currency_symbol'=>'Tk','delivery_charge'=>'80','free_delivery_above'=>'2000'] as $k=>$v) Setting::set($k,$v);
-   User::updateOrCreate(['email'=>'admin@sammart.test'],['name'=>'SamMart Admin','password'=>'password','role'=>UserRole::Admin]);
-   User::updateOrCreate(['email'=>'customer@sammart.test'],['name'=>'Demo Customer','password'=>'password','role'=>UserRole::Customer]);
+   foreach (Setting::DEFAULTS as $k=>$v) Setting::query()->firstOrCreate(['key'=>$k],['value'=>$v]);
+   User::firstOrCreate(['email'=>'admin@sammart.test'],['name'=>'SamMart Admin','password'=>'password','role'=>UserRole::Admin]);
+   User::firstOrCreate(['email'=>'customer@sammart.test'],['name'=>'Demo Customer','password'=>'password','role'=>UserRole::Customer]);
    $catalog = [
      'Electronics'=>[
        ['Wireless Headphones',3490,4990,40,'Noise-cancelling over-ear headphones with 40-hour battery.','https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=1600&q=90&auto=format&fit=crop'],
