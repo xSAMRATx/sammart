@@ -2,7 +2,8 @@ import { FormEvent, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiError, downloadFile } from '../lib/api';
-import { dateTime, money } from '../lib/format';
+import { dateTime } from '../lib/format';
+import { useShop } from '../lib/shop';
 import { Category, Order, Paginated, Product } from '../lib/types';
 import { Badge, Button, Card, EmptyState, Input, Modal, Pagination, Select, statusTone } from '../components/ui';
 
@@ -27,6 +28,7 @@ export function AdminLayout() {
 }
 
 export function AdminDashboard() {
+  const { money } = useShop();
   const dash = useQuery({ queryKey: ['admin-dashboard'], queryFn: async () => (await api.get('/admin/dashboard')).data.data });
   if (dash.isLoading) return <p className="text-zinc-500">Loading dashboard...</p>;
   if (!dash.data) return <EmptyState title="Could not load dashboard" />;
@@ -63,6 +65,7 @@ export function AdminDashboard() {
 const emptyProduct = { category_id: '', name: '', description: '', price: '', compare_price: '', stock: '10', image_url: '', is_featured: false, is_active: true };
 
 export function AdminProducts() {
+  const { money } = useShop();
   const qc = useQueryClient();
   const [page, setPage] = useState(1); const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false); const [editing, setEditing] = useState<Product | null>(null);
@@ -85,14 +88,14 @@ export function AdminProducts() {
   const openNew = () => { setEditing(null); setForm({ ...emptyProduct, category_id: String(categories.data?.[0]?.id ?? '') }); setOpen(true); };
   const openEdit = (p: Product) => { setEditing(p); setForm({ category_id: String(p.category?.id ?? ''), name: p.name, description: p.description ?? '',
     price: String(p.price), compare_price: p.compare_price ? String(p.compare_price) : '', stock: String(p.stock),
-    image_url: p.image_url ?? '', is_featured: p.is_featured, is_active: true }); setOpen(true); };
+    image_url: p.image_url ?? '', is_featured: p.is_featured, is_active: p.is_active ?? true }); setOpen(true); };
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value });
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 text-3xl font-black">Products</h1>
-        <Input placeholder="Search..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="w-56" />
+        <Input aria-label="Search products" placeholder="Search..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} className="w-56" />
         <Button onClick={openNew}>+ New Product</Button>
       </div>
       {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
@@ -104,7 +107,7 @@ export function AdminProducts() {
             <tr key={p.id} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
               <td className="p-4"><div className="flex items-center gap-3">
                 {p.image_url && <img src={p.image_url} alt="" className="h-11 w-11 rounded-lg object-cover" />}
-                <span className="font-bold">{p.name}</span>{p.is_featured && <Badge tone="green">Featured</Badge>}</div></td>
+                <span className="font-bold">{p.name}</span>{p.is_featured && <Badge tone="green">Featured</Badge>}{p.is_active === false && <Badge tone="red">Inactive</Badge>}</div></td>
               <td className="p-4">{p.category?.name}</td><td className="p-4 font-semibold">{money(p.price)}</td>
               <td className="p-4">{p.stock <= 5 ? <Badge tone="amber">{p.stock}</Badge> : p.stock}</td>
               <td className="p-4"><div className="flex gap-2">
@@ -130,9 +133,13 @@ export function AdminProducts() {
             <Input label="Stock" type="number" min={0} required value={form.stock} onChange={set('stock')} />
           </div>
           <Input label="Image URL" type="url" value={form.image_url} onChange={set('image_url')} />
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" checked={form.is_featured} onChange={set('is_featured')} className="h-4 w-4 accent-emerald-600" /> Featured product</label>
-          <Button className="w-full py-3" disabled={save.isPending}>{save.isPending ? 'Saving...' : 'Save Product'}</Button>
+          <div className="flex gap-6">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={form.is_featured} onChange={set('is_featured')} className="h-4 w-4 accent-emerald-600" /> Featured product</label>
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={form.is_active} onChange={set('is_active')} className="h-4 w-4 accent-emerald-600" /> Active (visible in shop)</label>
+          </div>
+          <Button type="submit" className="w-full py-3" disabled={save.isPending}>{save.isPending ? 'Saving...' : 'Save Product'}</Button>
         </form>
       </Modal>
     </div>
@@ -140,6 +147,7 @@ export function AdminProducts() {
 }
 
 export function AdminOrders() {
+  const { money } = useShop();
   const qc = useQueryClient();
   const [page, setPage] = useState(1); const [status, setStatus] = useState('');
   const [message, setMessage] = useState('');
@@ -154,7 +162,7 @@ export function AdminOrders() {
     <div>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 text-3xl font-black">Orders</h1>
-        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="w-48">
+        <Select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="w-48">
           <option value="">All Statuses</option>
           {['pending','confirmed','processing','shipped','delivered','cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
         </Select>
@@ -173,7 +181,7 @@ export function AdminOrders() {
               <p className="font-extrabold">{money(o.total)}</p>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Select value={o.status} onChange={(e) => update.mutate({ id: o.id, status: e.target.value })} className="w-44">
+              <Select aria-label="Order status" value={o.status} onChange={(e) => update.mutate({ id: o.id, status: e.target.value })} className="w-44">
                 {['pending','confirmed','processing','shipped','delivered','cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
               </Select>
               {o.payment_status !== 'paid' && <Button variant="secondary" onClick={() => update.mutate({ id: o.id, status: o.status, payment_status: 'paid' })}>Mark Paid</Button>}
@@ -243,6 +251,7 @@ export function AdminSettings() {
 }
 
 export function AdminAnalytics() {
+  const { money } = useShop();
   const q = useQuery({ queryKey: ['admin-analytics'], queryFn: async () => (await api.get('/admin/analytics')).data.data });
   if (q.isLoading) return <p className="text-zinc-500">Loading analytics...</p>;
   if (!q.data) return <EmptyState title="Could not load analytics" />;
@@ -256,7 +265,7 @@ export function AdminAnalytics() {
           {q.data.daily_sales.map((d: { day: string; total: number; orders: number }) => (
             <div key={d.day} className="flex flex-1 flex-col items-center gap-2">
               <span className="text-xs font-bold">{d.total > 0 ? money(d.total) : ''}</span>
-              <div className="w-full rounded-t-xl bg-brand-600 transition-all" style={{ height: `${Math.max(4, (d.total / max) * 120)}px` }} />
+              <svg className="h-[120px] w-full" viewBox="0 0 100 120" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y={120 - Math.max(4, (d.total / max) * 120)} width="100" height={Math.max(4, (d.total / max) * 120)} rx="8" className="fill-brand-600" /></svg>
               <span className="text-xs text-zinc-500">{d.day.slice(5)}</span>
             </div>
           ))}
@@ -289,6 +298,7 @@ export function AdminAnalytics() {
 }
 
 export function AdminCoupons() {
+  const { money } = useShop();
   const qc = useQueryClient();
   const [form, setForm] = useState({ code: '', type: 'percent', value: '10', min_order: '0', usage_limit: '' });
   const [message, setMessage] = useState('');
@@ -308,7 +318,7 @@ export function AdminCoupons() {
       <Card className="mt-6 p-6">
         <div className="grid gap-3 sm:grid-cols-5">
           <Input label="Code" placeholder="EID25" value={form.code} onChange={set('code')} />
-          <Select label="Type" value={form.type} onChange={set('type')}><option value="percent">Percent %</option><option value="fixed">Fixed Tk</option></Select>
+          <Select label="Type" value={form.type} onChange={set('type')}><option value="percent">Percent %</option><option value="fixed">Fixed amount</option></Select>
           <Input label="Value" type="number" min={0} value={form.value} onChange={set('value')} />
           <Input label="Min Order" type="number" min={0} value={form.min_order} onChange={set('min_order')} />
           <Input label="Usage Limit" type="number" min={1} value={form.usage_limit} onChange={set('usage_limit')} />
@@ -337,18 +347,23 @@ export function AdminCategories() {
     onError: (e) => setMessage(apiError(e)) });
   const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/categories/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-categories'] }), onError: (e) => setMessage(apiError(e)) });
+  const toggle = useMutation({ mutationFn: (c: Category) => api.patch(`/admin/categories/${c.id}`, { name: c.name, is_active: !(c.is_active ?? true) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-categories'] }); qc.invalidateQueries({ queryKey: ['categories'] }); },
+    onError: (e) => setMessage(apiError(e)) });
   return (
     <div>
       <h1 className="text-3xl font-black">Categories</h1>
       {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
       <Card className="mt-6 flex gap-3 p-6">
-        <Input placeholder="New category name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input aria-label="New category name" placeholder="New category name" value={name} onChange={(e) => setName(e.target.value)} />
         <Button disabled={!name || create.isPending} onClick={() => create.mutate()}>Add</Button>
       </Card>
       <div className="mt-6 space-y-3">
         {categories.data?.map((c: Category & { products_count: number }) => (
           <Card key={c.id} className="flex items-center gap-3 p-5">
-            <p className="flex-1 font-black">{c.name} <span className="font-normal text-zinc-500">· {c.products_count} products</span></p>
+            <p className="flex-1 font-black">{c.name} <span className="font-normal text-zinc-500">· {c.products_count} products</span>
+              {c.is_active === false && <span className="ml-2"><Badge tone="red">Inactive</Badge></span>}</p>
+            <Button variant="secondary" onClick={() => toggle.mutate(c)}>{c.is_active === false ? 'Activate' : 'Deactivate'}</Button>
             <Button variant="danger" onClick={() => remove.mutate(c.id)}>Delete</Button>
           </Card>
         ))}

@@ -6,7 +6,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 api.interceptors.response.use((r) => r, (error) => {
-  if (error.response?.status === 401) { localStorage.removeItem('sammart_token'); localStorage.removeItem('sammart_user'); }
+  if (error.response?.status === 401 && localStorage.getItem('sammart_token')) { localStorage.removeItem('sammart_token'); localStorage.removeItem('sammart_user'); window.dispatchEvent(new Event('sammart:unauthorized')); }
   return Promise.reject(error);
 });
 export function apiError(error: unknown): string {

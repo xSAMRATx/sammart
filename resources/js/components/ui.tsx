@@ -1,17 +1,17 @@
 
-import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Product } from '../lib/types';
-import { money } from '../lib/format';
+import { useShop } from '../lib/shop';
 
-export function Button({ variant='primary', className='', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?:'primary'|'secondary'|'danger'|'ghost' }) {
+export function Button({ variant='primary', className='', type='button', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?:'primary'|'secondary'|'danger'|'ghost' }) {
   const styles = {
     primary:'bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50',
     secondary:'bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-brand-600 disabled:opacity-50',
     danger:'bg-red-600 text-white hover:bg-red-700 disabled:opacity-50',
     ghost:'hover:bg-zinc-100 dark:hover:bg-zinc-800',
   }[variant];
-  return <button className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${styles} ${className}`} {...props} />;
+  return <button type={type} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${styles} ${className}`} {...props} />;
 }
 export function Input({ label, className='', ...props }: InputHTMLAttributes<HTMLInputElement> & { label?:string }) {
   return <label className="block">{label && <span className="mb-1 block text-sm font-medium">{label}</span>}
@@ -53,6 +53,7 @@ export function Stars({ rating }: { rating?:number|null }) {
   return <span className="text-sm text-amber-500">{'★'.repeat(Math.round(rating))}<span className="ml-1 text-zinc-500">{rating}</span></span>;
 }
 export function ProductCard({ product, onAdd }: { product:Product; onAdd?:(p:Product)=>void }) {
+  const { money } = useShop();
   const off = product.compare_price ? Math.round((1-product.price/product.compare_price)*100) : 0;
   return <Card className="group overflow-hidden">
     <Link to={`/product/${product.slug}`} className="block">
@@ -73,9 +74,15 @@ export function ProductCard({ product, onAdd }: { product:Product; onAdd?:(p:Pro
   </Card>;
 }
 export function Modal({ open, title, onClose, children }: { open:boolean; title:string; onClose:()=>void; children:ReactNode }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
   if (!open) return null;
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-    <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 dark:bg-zinc-900" onClick={(e)=>e.stopPropagation()}>
+    <div role="dialog" aria-modal="true" aria-label={title} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 dark:bg-zinc-900" onClick={(e)=>e.stopPropagation()}>
       <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-bold">{title}</h2>
       <button onClick={onClose} className="rounded-lg px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label="Close">✕</button></div>
       {children}</div></div>;

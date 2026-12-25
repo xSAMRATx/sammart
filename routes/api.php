@@ -17,8 +17,8 @@ Route::get('/products',[CatalogController::class,'products']);
 Route::get('/products/{product:slug}',[CatalogController::class,'product']);
 
 // Auth
-Route::post('/register',[AuthController::class,'register']);
-Route::post('/login',[AuthController::class,'login']);
+Route::post('/register',[AuthController::class,'register'])->middleware('throttle:register');
+Route::post('/login',[AuthController::class,'login'])->middleware('throttle:login');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me',[AuthController::class,'me']);

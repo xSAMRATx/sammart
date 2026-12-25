@@ -3,10 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './lib/auth';
+import { ShopProvider } from './lib/shop';
 import { Layout } from './components/layout';
 import { EmptyState } from './components/ui';
 import { HomePage, ProductPage, ShopPage } from './pages/shop';
-import { CartPage, CheckoutPage, LoginPage, OrderDetailsPage, OrdersPage, PaymentResultPage, RegisterPage, WishlistPage } from './pages/account';
+import { AddressesPage, CartPage, CheckoutPage, LoginPage, OrderDetailsPage, OrdersPage, PaymentResultPage, RegisterPage, WishlistPage } from './pages/account';
 import { AdminAnalytics, AdminCategories, AdminCoupons, AdminCustomers, AdminDashboard, AdminLayout, AdminOrders, AdminProducts, AdminSettings } from './pages/admin';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+       <ShopProvider>
         <BrowserRouter>
           <Layout>
             <Routes>
@@ -37,6 +39,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
               <Route path="/orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
               <Route path="/wishlist" element={<RequireAuth><WishlistPage /></RequireAuth>} />
+              <Route path="/addresses" element={<RequireAuth><AddressesPage /></RequireAuth>} />
               <Route path="/payment/success" element={<PaymentResultPage success />} />
               <Route path="/payment/cancel" element={<PaymentResultPage success={false} />} />
               <Route path="/orders/:id" element={<RequireAuth><OrderDetailsPage /></RequireAuth>} />
@@ -54,6 +57,7 @@ createRoot(document.getElementById('root')!).render(
             </Routes>
           </Layout>
         </BrowserRouter>
+       </ShopProvider>
       </AuthProvider>
     </QueryClientProvider>
   </StrictMode>,
