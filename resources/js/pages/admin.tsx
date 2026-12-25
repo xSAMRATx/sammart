@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiError, downloadFile } from '../lib/api';
 import { dateTime } from '../lib/format';
 import { useShop } from '../lib/shop';
-import { Category, Order, Paginated, Product } from '../lib/types';
+import { Category, Order, Paginated, Product, Variant } from '../lib/types';
 import { Badge, Button, Card, EmptyState, Input, Modal, Pagination, Select, statusTone } from '../components/ui';
 
 export function AdminLayout() {
@@ -69,6 +69,7 @@ export function AdminProducts() {
   const qc = useQueryClient();
   const [page, setPage] = useState(1); const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false); const [editing, setEditing] = useState<Product | null>(null);
+  const [variantProduct, setVariantProduct] = useState<Product | null>(null);
   const [form, setForm] = useState(emptyProduct); const [message, setMessage] = useState('');
   const products = useQuery({ queryKey: ['admin-products', page, search],
     queryFn: async () => (await api.get('/admin/products', { params: { page, search: search || undefined } })).data.data as Paginated<Product> });
@@ -112,6 +113,7 @@ export function AdminProducts() {
               <td className="p-4">{p.stock <= 5 ? <Badge tone="amber">{p.stock}</Badge> : p.stock}</td>
               <td className="p-4"><div className="flex gap-2">
                 <Button variant="secondary" onClick={() => openEdit(p)}>Edit</Button>
+                <Button variant="secondary" onClick={() => setVariantProduct(p)}>Variants{p.variants?.length ? ` (${p.variants.length})` : ''}</Button>
                 <Button variant="danger" onClick={() => { if (confirm(`Delete ${p.name}?`)) remove.mutate(p.id); }}>Delete</Button>
               </div></td>
             </tr>))}</tbody>
@@ -142,7 +144,59 @@ export function AdminProducts() {
           <Button type="submit" className="w-full py-3" disabled={save.isPending}>{save.isPending ? 'Saving...' : 'Save Product'}</Button>
         </form>
       </Modal>
+      {variantProduct && <VariantManager product={products.data?.data.find((p) => p.id === variantProduct.id) ?? variantProduct} onClose={() => setVariantProduct(null)} />}
     </div>
+  );
+}
+
+function VariantManager({ product, onClose }: { product: Product; onClose: () => void }) {
+  const { money } = useShop();
+  const qc = useQueryClient();
+  const [form, setForm] = useState({ name: '', price: String(product.price), stock: '10' });
+  const [editing, setEditing] = useState<Variant | null>(null);
+  const [message, setMessage] = useState('');
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin-products'] });
+  const save = useMutation({
+    mutationFn: () => {
+      const payload = { name: form.name, price: Number(form.price), stock: Number(form.stock) };
+      return editing
+        ? api.patch(`/admin/products/${product.id}/variants/${editing.id}`, payload)
+        : api.post(`/admin/products/${product.id}/variants`, payload);
+    },
+    onSuccess: () => { setEditing(null); setForm({ name: '', price: String(product.price), stock: '10' }); setMessage('Variant saved ✓'); refresh(); },
+    onError: (e) => setMessage(apiError(e)),
+  });
+  const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/products/${product.id}/variants/${id}`),
+    onSuccess: refresh, onError: (e) => setMessage(apiError(e)) });
+  const startEdit = (v: Variant) => { setEditing(v); setForm({ name: v.name, price: String(v.price), stock: String(v.stock) }); };
+  return (
+    <Modal open title={`Variants — ${product.name}`} onClose={onClose}>
+      <div className="space-y-4">
+        {message && <p className="rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+        {(product.variants?.length ?? 0) === 0
+          ? <p className="text-sm text-zinc-500">No variants yet. Add size/color options below — customers pick one on the product page.</p>
+          : product.variants!.map((v) => (
+            <div key={v.id} className="flex flex-wrap items-center gap-2 border-b border-zinc-100 pb-3 last:border-0 dark:border-zinc-800">
+              <p className="flex-1 font-bold">{v.name} <span className="font-normal text-zinc-500">· {money(v.price)} · {v.stock} in stock</span></p>
+              <Button variant="secondary" onClick={() => startEdit(v)}>Edit</Button>
+              <Button variant="danger" onClick={() => { if (confirm(`Delete variant ${v.name}?`)) remove.mutate(v.id); }}>Delete</Button>
+            </div>))}
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} className="space-y-3">
+          <Input label="Variant name (e.g. Large, Red)" required value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Price" type="number" min={0} step="0.01" required value={form.price}
+              onChange={(e) => setForm({ ...form, price: e.target.value })} />
+            <Input label="Stock" type="number" min={0} required value={form.stock}
+              onChange={(e) => setForm({ ...form, stock: e.target.value })} />
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" className="flex-1" disabled={save.isPending}>{editing ? 'Save Variant' : 'Add Variant'}</Button>
+            {editing && <Button variant="secondary" onClick={() => { setEditing(null); setForm({ name: '', price: String(product.price), stock: '10' }); }}>Cancel edit</Button>}
+          </div>
+        </form>
+      </div>
+    </Modal>
   );
 }
 
@@ -184,7 +238,9 @@ export function AdminOrders() {
               <Select aria-label="Order status" value={o.status} onChange={(e) => update.mutate({ id: o.id, status: e.target.value })} className="w-44">
                 {['pending','confirmed','processing','shipped','delivered','cancelled'].map((s) => <option key={s} value={s}>{s}</option>)}
               </Select>
-              {o.payment_status !== 'paid' && <Button variant="secondary" onClick={() => update.mutate({ id: o.id, status: o.status, payment_status: 'paid' })}>Mark Paid</Button>}
+              {(o.payment_status === 'pending' || o.payment_status === 'failed') && <Button variant="secondary" onClick={() => update.mutate({ id: o.id, status: o.status, payment_status: 'paid' })}>Mark Paid</Button>}
+              {o.payment_status === 'paid' && o.status !== 'cancelled' && <Button variant="danger" disabled={update.isPending}
+                onClick={() => { if (confirm(`Refund ${money(o.total)} for ${o.order_code}? Card payments are refunded at Stripe first.`)) update.mutate({ id: o.id, status: o.status, payment_status: 'refunded' }); }}>Refund</Button>}
               <Link to={`/orders/${o.id}`}><Button variant="ghost">View</Button></Link>
               {o.status !== 'cancelled' && <Button variant="secondary" onClick={() => downloadFile(`/orders/${o.id}/invoice`, `invoice-${o.order_code}.pdf`).catch((e) => setMessage(apiError(e)))}>Invoice PDF</Button>}
             </div>

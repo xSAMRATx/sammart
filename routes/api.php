@@ -51,6 +51,9 @@ Route::middleware(['auth:sanctum','admin'])->prefix('admin')->group(function () 
     Route::post('/products',[AdminController::class,'storeProduct']);
     Route::patch('/products/{product}',[AdminController::class,'updateProduct']);
     Route::delete('/products/{product}',[AdminController::class,'destroyProduct']);
+    Route::post('/products/{product}/variants',[AdminController::class,'storeVariant']);
+    Route::patch('/products/{product}/variants/{variant}',[AdminController::class,'updateVariant']);
+    Route::delete('/products/{product}/variants/{variant}',[AdminController::class,'destroyVariant']);
     Route::get('/orders',[AdminController::class,'orders']);
     Route::patch('/orders/{order}/status',[AdminController::class,'updateOrderStatus']);
     Route::get('/categories',[AdminController::class,'categories']);
