@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, apiError } from '../lib/api';
+import { api, apiError, downloadFile } from '../lib/api';
 import { dateTime, money } from '../lib/format';
 import { Category, Order, Paginated, Product } from '../lib/types';
 import { Badge, Button, Card, EmptyState, Input, Modal, Pagination, Select, statusTone } from '../components/ui';
@@ -178,6 +178,7 @@ export function AdminOrders() {
               </Select>
               {o.payment_status !== 'paid' && <Button variant="secondary" onClick={() => update.mutate({ id: o.id, status: o.status, payment_status: 'paid' })}>Mark Paid</Button>}
               <Link to={`/orders/${o.id}`}><Button variant="ghost">View</Button></Link>
+              {o.status !== 'cancelled' && <Button variant="secondary" onClick={() => downloadFile(`/orders/${o.id}/invoice`, `invoice-${o.order_code}.pdf`).catch((e) => setMessage(apiError(e)))}>Invoice PDF</Button>}
             </div>
           </Card>
         ))}

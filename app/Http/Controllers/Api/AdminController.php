@@ -16,9 +16,11 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use App\Services\OrderNotificationService;
 use Illuminate\Validation\Rule;
 class AdminController extends ApiController
 {
+ public function __construct(private OrderNotificationService $notifications) {}
  public function dashboard(): JsonResponse
  {
    return $this->ok([
@@ -65,11 +67,15 @@ class AdminController extends ApiController
  public function updateOrderStatus(Request $request, Order $order): JsonResponse
  {
    $data = $request->validate(['status'=>['required',Rule::enum(OrderStatus::class)],'payment_status'=>['nullable',Rule::enum(PaymentStatus::class)]]);
+   $oldStatus = $order->status; $oldPayment = $order->payment_status;
    $order->update($data);
    if ($order->payment_status === PaymentStatus::Paid) {
      $order->payments()->where('status',PaymentStatus::Pending)->update(['status'=>PaymentStatus::Paid,'paid_at'=>now()]);
    }
-   return $this->ok(new OrderResource($order->load(['items','user'])),'Order updated');
+   $order->load(['items','user']);
+   if ($order->payment_status === PaymentStatus::Paid && $oldPayment !== PaymentStatus::Paid) $this->notifications->send($order,'paid');
+   elseif ($order->status !== $oldStatus) $this->notifications->send($order,'status');
+   return $this->ok(new OrderResource($order),'Order updated');
  }
  public function categories(): JsonResponse { return $this->ok(Category::query()->withCount('products')->orderBy('name')->get()); }
  public function storeCategory(Request $request): JsonResponse

@@ -3,8 +3,11 @@ namespace App\Http\Controllers\Api;
 use App\Enums\PaymentMethod;
 use App\Http\Resources\OrderResource;
 use App\Models\Order;
+use App\Enums\OrderStatus;
+use App\Services\InvoiceService;
 use App\Services\OrderService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 class OrderController extends ApiController
@@ -29,6 +32,12 @@ class OrderController extends ApiController
  {
    abort_unless($order->user_id === $request->user()->id || $request->user()->isAdmin(),403);
    return $this->ok(new OrderResource($order->load('items')));
+ }
+ public function invoice(Request $request, Order $order, InvoiceService $invoices): Response
+ {
+   abort_unless($order->user_id === $request->user()->id || $request->user()->isAdmin(),403);
+   abort_if($order->status === OrderStatus::Cancelled,422,'Invoice is not available for a cancelled order.');
+   return $invoices->download($order);
  }
  public function cancel(Request $request, Order $order): JsonResponse
  {

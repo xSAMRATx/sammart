@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 class OrderService
 {
- public function __construct(private CartService $carts) {}
+ public function __construct(private CartService $carts, private OrderNotificationService $notifications) {}
  public function place(User $user, array $data): Order
  {
    return DB::transaction(function() use ($user,$data) {
@@ -48,7 +48,9 @@ class OrderService
        'amount'=>$order->total,'currency'=>Setting::get('currency_code','BDT')]);
      $summary['coupon']?->increment('used_count');
      $cart->items()->delete();
-     return $order->load('items');
+     $order->load(['items','user']);
+     $this->notifications->send($order,'placed');
+     return $order;
    });
  }
  public function cancel(Order $order): Order
@@ -61,6 +63,8 @@ class OrderService
        elseif ($item->product_id) Product::query()->whereKey($item->product_id)->increment('stock',$item->quantity);
      }
      $order->update(['status'=>OrderStatus::Cancelled]);
+     $order->load('user');
+     $this->notifications->send($order,'status');
      return $order;
    });
  }
