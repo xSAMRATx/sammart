@@ -356,36 +356,52 @@ export function AdminAnalytics() {
 export function AdminCoupons() {
   const { money } = useShop();
   const qc = useQueryClient();
-  const [form, setForm] = useState({ code: '', type: 'percent', value: '10', min_order: '0', usage_limit: '' });
+  const [form, setForm] = useState({ code: '', type: 'percent', value: '10', min_order: '0', usage_limit: '', expires_at: '', is_active: true });
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const coupons = useQuery({ queryKey: ['admin-coupons'], queryFn: async () => (await api.get('/admin/coupons')).data.data });
-  const create = useMutation({
-    mutationFn: () => api.post('/admin/coupons', { ...form, value: Number(form.value), min_order: Number(form.min_order), usage_limit: form.usage_limit ? Number(form.usage_limit) : null }),
-    onSuccess: () => { setMessage('Coupon created ✓'); setForm({ ...form, code: '' }); qc.invalidateQueries({ queryKey: ['admin-coupons'] }); },
+  const resetForm = () => { setEditingId(null); setForm({ code: '', type: 'percent', value: '10', min_order: '0', usage_limit: '', expires_at: '', is_active: true }); };
+  const save = useMutation({
+    mutationFn: () => {
+      const data = { ...form, value: Number(form.value), min_order: Number(form.min_order),
+        usage_limit: form.usage_limit ? Number(form.usage_limit) : null, expires_at: form.expires_at || null };
+      return editingId ? api.patch(`/admin/coupons/${editingId}`, data) : api.post('/admin/coupons', data);
+    },
+    onSuccess: () => { setMessage(editingId ? 'Coupon updated ✓' : 'Coupon created ✓'); resetForm(); qc.invalidateQueries({ queryKey: ['admin-coupons'] }); },
     onError: (e) => setMessage(apiError(e)),
   });
   const remove = useMutation({ mutationFn: (id: number) => api.delete(`/admin/coupons/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-coupons'] }), onError: (e) => setMessage(apiError(e)) });
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    setForm({ ...form, [k]: e.target instanceof HTMLInputElement && e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   return (
     <div>
       <h1 className="text-3xl font-black">Coupons</h1>
       {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
       <Card className="mt-6 p-6">
-        <div className="grid gap-3 sm:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Input label="Code" placeholder="EID25" value={form.code} onChange={set('code')} />
           <Select label="Type" value={form.type} onChange={set('type')}><option value="percent">Percent %</option><option value="fixed">Fixed amount</option></Select>
           <Input label="Value" type="number" min={0} value={form.value} onChange={set('value')} />
           <Input label="Min Order" type="number" min={0} value={form.min_order} onChange={set('min_order')} />
           <Input label="Usage Limit" type="number" min={1} value={form.usage_limit} onChange={set('usage_limit')} />
+          <Input label="Expires At" type="date" value={form.expires_at} onChange={set('expires_at')} />
         </div>
-        <Button className="mt-4" disabled={!form.code || create.isPending} onClick={() => create.mutate()}>Create Coupon</Button>
+        <label className="mt-4 flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={form.is_active} onChange={set('is_active')} className="h-4 w-4 accent-emerald-600" /> Active coupon</label>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button disabled={!form.code || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving...' : editingId ? 'Update Coupon' : 'Create Coupon'}</Button>
+          {editingId && <Button variant="secondary" onClick={resetForm}>Cancel Edit</Button>}
+        </div>
       </Card>
       <div className="mt-6 space-y-3">
-        {coupons.data?.map((c: { id: number; code: string; type: string; value: number; min_order: number; used_count: number; usage_limit: number | null }) => (
+        {coupons.data?.map((c: { id: number; code: string; type: string; value: number; min_order: number; used_count: number; usage_limit: number | null; expires_at: string | null; is_active: boolean }) => (
           <Card key={c.id} className="flex flex-wrap items-center gap-3 p-5">
             <p className="flex-1 font-black">{c.code} <span className="font-normal text-zinc-500">
-              {c.type === 'percent' ? `${c.value}% off` : `${money(c.value)} off`} · min {money(c.min_order)} · used {c.used_count}{c.usage_limit ? `/${c.usage_limit}` : ''}</span></p>
+              {c.type === 'percent' ? `${c.value}% off` : `${money(c.value)} off`} · min {money(c.min_order)} · used {c.used_count}{c.usage_limit ? `/${c.usage_limit}` : ''}
+              {c.expires_at ? ` · expires ${dateTime(c.expires_at)}` : ''}</span></p>
+            {!c.is_active && <Badge tone="red">Inactive</Badge>}
+            <Button variant="secondary" onClick={() => { setEditingId(c.id); setForm({ code: c.code, type: c.type, value: String(c.value), min_order: String(c.min_order), usage_limit: c.usage_limit ? String(c.usage_limit) : '', expires_at: c.expires_at?.slice(0, 10) ?? '', is_active: c.is_active }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</Button>
             <Button variant="danger" onClick={() => remove.mutate(c.id)}>Delete</Button>
           </Card>
         ))}

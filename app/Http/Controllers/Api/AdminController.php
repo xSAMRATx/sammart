@@ -187,15 +187,23 @@ class AdminController extends ApiController
  }
  public function storeCoupon(Request $request): JsonResponse
  {
+   return $this->ok(new CouponResource(Coupon::create($this->couponData($request))),'Coupon created',201);
+ }
+ public function updateCoupon(Request $request, Coupon $coupon): JsonResponse
+ {
+   $coupon->update($this->couponData($request,$coupon));
+   return $this->ok(new CouponResource($coupon->refresh()),'Coupon updated');
+ }
+ public function destroyCoupon(Coupon $coupon): JsonResponse { $coupon->delete(); return $this->ok(null,'Coupon deleted'); }
+ private function couponData(Request $request, ?Coupon $coupon = null): array
+ {
    $request->merge(['code'=>strtoupper((string)$request->input('code'))]);
-   $data = $request->validate(['code'=>['required','string','max:50','unique:coupons,code'],
+   return $request->validate(['code'=>['required','string','max:50',Rule::unique('coupons','code')->ignore($coupon?->id)],
      'type'=>['required',Rule::enum(CouponType::class)],
      'value'=>['required','numeric','min:0',Rule::when($request->input('type') === CouponType::Percent->value,['max:100'])],
      'min_order'=>['nullable','numeric','min:0'],'usage_limit'=>['nullable','integer','min:1'],
      'expires_at'=>['nullable','date'],'is_active'=>['nullable','boolean']]);
-   return $this->ok(new CouponResource(Coupon::create($data)),'Coupon created',201);
  }
- public function destroyCoupon(Coupon $coupon): JsonResponse { $coupon->delete(); return $this->ok(null,'Coupon deleted'); }
  public function updateCategory(Request $request, Category $category): JsonResponse
  {
    $data = $request->validate(['name'=>['required','string','max:100'],'image_url'=>['nullable','url','max:500'],'is_active'=>['nullable','boolean']]);

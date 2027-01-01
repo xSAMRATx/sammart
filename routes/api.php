@@ -63,6 +63,7 @@ Route::middleware(['auth:sanctum','admin'])->prefix('admin')->group(function () 
     Route::post('/categories',[AdminController::class,'storeCategory']);
     Route::get('/coupons',[AdminController::class,'coupons']);
     Route::post('/coupons',[AdminController::class,'storeCoupon']);
+    Route::patch('/coupons/{coupon}',[AdminController::class,'updateCoupon']);
     Route::delete('/coupons/{coupon}',[AdminController::class,'destroyCoupon']);
     Route::patch('/categories/{category}',[AdminController::class,'updateCategory']);
     Route::delete('/categories/{category}',[AdminController::class,'destroyCategory']);
