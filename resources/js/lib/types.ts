@@ -8,5 +8,6 @@ export interface Product { id:number; name:string; slug:string; description:stri
 export interface CartItem { id:number; product:Product; variant:Variant|null; quantity:number; unit_price:number; line_total:number }
 export interface CartSummary { subtotal:number; discount:number; delivery_charge:number; total:number }
 export interface OrderItem { id:number; product_name:string; variant_name:string|null; price:number; quantity:number; line_total:number }
-export interface Order { id:number; order_code:string; status:string; status_label:string; payment_method:string; payment_status:string; subtotal:number; discount:number; delivery_charge:number; total:number; coupon_code:string|null; customer_name:string; customer_phone:string; shipping_address:string; city:string; items?:OrderItem[]; customer?:{id:number;name:string;email:string}; created_at:string }
+export interface OrderStatusHistory { status:string; status_label:string; created_at:string }
+export interface Order { id:number; order_code:string; status:string; status_label:string; payment_method:string; payment_status:string; subtotal:number; discount:number; delivery_charge:number; total:number; coupon_code:string|null; customer_name:string; customer_phone:string; shipping_address:string; city:string; items?:OrderItem[]; customer?:{id:number;name:string;email:string}; status_history?:OrderStatusHistory[]; created_at:string; updated_at?:string }
 export interface Paginated<T> { data:T[]; current_page:number; last_page:number; total:number }

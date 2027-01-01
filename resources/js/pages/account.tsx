@@ -258,19 +258,34 @@ export function OrderDetailsPage() {
       </div>
       <p className="mt-1 text-sm text-zinc-500">Placed {dateTime(o.created_at)}</p>
       {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
-      {o.status !== 'cancelled' && <Card className="mt-6 p-6">
-        <div className="flex items-center">
+      <Card className="mt-6 p-6">
+        <h2 className="mb-5 text-lg font-black">Order Timeline</h2>
+        {o.status !== 'cancelled' && <div className="flex items-center">
           {steps.map((s, i) => (
-            <div key={s} className="flex flex-1 items-center last:flex-none">
-              <div className="text-center">
+            <div key={s} className="flex min-w-0 flex-1 items-center last:flex-none">
+              <div className="min-w-0 text-center">
                 <div className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${i <= stepIndex ? 'bg-brand-600 text-white' : 'bg-zinc-200 text-zinc-500 dark:bg-zinc-800'}`}>{i <= stepIndex ? '✓' : i + 1}</div>
-                <p className="mt-1 text-xs font-semibold capitalize">{s}</p>
+                <p className="mt-1 break-words text-[11px] font-semibold capitalize sm:text-xs">{s}</p>
               </div>
-              {i < steps.length - 1 && <div className={`mx-1 mb-5 h-1 flex-1 rounded ${i < stepIndex ? 'bg-brand-600' : 'bg-zinc-200 dark:bg-zinc-800'}`} />}
+              {i < steps.length - 1 && <div className={`mx-1 mb-5 h-1 min-w-2 flex-1 rounded ${i < stepIndex ? 'bg-brand-600' : 'bg-zinc-200 dark:bg-zinc-800'}`} />}
             </div>
           ))}
-        </div>
-      </Card>}
+        </div>}
+        {o.status_history && o.status_history.length > 0 && (
+          <ol className="mt-6 space-y-0">
+            {o.status_history.map((history, i) => (
+              <li key={`${history.status}-${history.created_at}-${i}`} className="relative flex gap-3 pb-5 last:pb-0">
+                {i < o.status_history!.length - 1 && <span className="absolute left-[7px] top-4 h-full w-0.5 bg-zinc-200 dark:bg-zinc-800" />}
+                <span className={`relative mt-1 h-4 w-4 shrink-0 rounded-full border-4 border-white dark:border-zinc-900 ${history.status === 'cancelled' ? 'bg-red-500' : 'bg-brand-600'}`} />
+                <div className="min-w-0">
+                  <p className="font-bold">{history.status === 'pending' ? 'Order Placed' : history.status_label}</p>
+                  <p className="text-sm text-zinc-500">{dateTime(history.created_at)}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
       <Card className="mt-6 p-6">
         <h2 className="mb-4 text-lg font-black">Items</h2>
         {o.items?.map((item) => (
