@@ -55,7 +55,7 @@ class OrderService
        'amount'=>$order->total,'currency'=>strtoupper(Setting::get('currency_code'))]);
      $summary['coupon']?->increment('used_count');
      $cart->items()->delete();
-     $order->load(['items','user']);
+     $order->load(['items','user','statusHistories']);
      $this->notifications->send($order,'placed');
      return $order;
    });
@@ -72,7 +72,7 @@ class OrderService
      }
      if ($order->coupon_code) Coupon::query()->where('code',$order->coupon_code)->where('used_count','>',0)->decrement('used_count');
      $order->update(['status'=>OrderStatus::Cancelled]);
-     $order->load('user');
+     $order->load(['user','statusHistories']);
      $this->notifications->send($order,'status');
      return $order;
    });

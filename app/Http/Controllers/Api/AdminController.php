@@ -95,7 +95,7 @@ class AdminController extends ApiController
    // Cancel goes through OrderService: stock + coupon restore, paid guard, email.
    if ($newStatus === OrderStatus::Cancelled && $order->status !== OrderStatus::Cancelled) {
      if ($newPayment !== $order->payment_status) throw ValidationException::withMessages(['payment_status'=>['Refund the payment before cancelling this order.']]);
-     return $this->ok(new OrderResource($this->orders->cancel($order)->load(['items','user'])),'Order updated');
+     return $this->ok(new OrderResource($this->orders->cancel($order)->load(['items','user','statusHistories'])),'Order updated');
    }
    if ($newPayment === PaymentStatus::Refunded && $order->payment_status === PaymentStatus::Paid
        && $order->status !== OrderStatus::Cancelled) {
@@ -130,7 +130,7 @@ class AdminController extends ApiController
      if ($newPayment === PaymentStatus::Refunded) {
        $order->payments()->where('status',PaymentStatus::Paid)->update(['status'=>PaymentStatus::Refunded]);
      }
-     $order->load(['items','user']);
+     $order->load(['items','user','statusHistories']);
      if ($newPayment === PaymentStatus::Refunded && $oldPayment !== PaymentStatus::Refunded) $this->notifications->send($order,'refunded');
      elseif ($newPayment === PaymentStatus::Paid && $oldPayment !== PaymentStatus::Paid) $this->notifications->send($order,'paid');
      elseif ($newStatus !== $oldStatus) $this->notifications->send($order,'status');

@@ -31,7 +31,7 @@ class OrderController extends ApiController
  public function show(Request $request, Order $order): JsonResponse
  {
    abort_unless($order->user_id === $request->user()->id || $request->user()->isAdmin(),403);
-   return $this->ok(new OrderResource($order->load('items')));
+   return $this->ok(new OrderResource($order->load(['items','statusHistories'])));
  }
  public function invoice(Request $request, Order $order, InvoiceService $invoices): Response
  {
@@ -42,6 +42,6 @@ class OrderController extends ApiController
  public function cancel(Request $request, Order $order): JsonResponse
  {
    abort_unless($order->user_id === $request->user()->id,403);
-   return $this->ok(new OrderResource($this->orders->cancel($order)->load('items')),'Order cancelled');
+   return $this->ok(new OrderResource($this->orders->cancel($order)->load(['items','statusHistories'])),'Order cancelled');
  }
 }

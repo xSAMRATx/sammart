@@ -17,4 +17,12 @@ class Order extends Model
  public function items(): HasMany { return $this->hasMany(OrderItem::class); }
  public function user(): BelongsTo { return $this->belongsTo(User::class); }
  public function payments(): HasMany { return $this->hasMany(Payment::class); }
+ public function statusHistories(): HasMany { return $this->hasMany(OrderStatusHistory::class)->oldest(); }
+ protected static function booted(): void
+ {
+  static::created(fn(Order $order)=>$order->statusHistories()->create(['status'=>$order->status]));
+  static::updated(function(Order $order){
+   if($order->wasChanged('status')) $order->statusHistories()->create(['status'=>$order->status]);
+  });
+ }
 }
