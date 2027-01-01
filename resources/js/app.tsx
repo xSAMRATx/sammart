@@ -7,7 +7,7 @@ import { ShopProvider } from './lib/shop';
 import { Layout } from './components/layout';
 import { EmptyState } from './components/ui';
 import { HomePage, ProductPage, ShopPage } from './pages/shop';
-import { AddressesPage, CartPage, CheckoutPage, LoginPage, OrderDetailsPage, OrdersPage, PaymentResultPage, RegisterPage, WishlistPage } from './pages/account';
+import { AddressesPage, CartPage, CheckoutPage, ForgotPasswordPage, LoginPage, OrderDetailsPage, OrdersPage, PaymentResultPage, RegisterPage, ResetPasswordPage, WishlistPage } from './pages/account';
 import { AdminAnalytics, AdminCategories, AdminCoupons, AdminCustomers, AdminDashboard, AdminLayout, AdminOrders, AdminProducts, AdminSettings } from './pages/admin';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
@@ -35,6 +35,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="/product/:slug" element={<ProductPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/cart" element={<RequireAuth><CartPage /></RequireAuth>} />
               <Route path="/checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
               <Route path="/orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
