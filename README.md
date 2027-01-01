@@ -1,7 +1,7 @@
 # SamMart
 
 A production-style ecommerce web app built with **Laravel 13 API + React + TypeScript + Tailwind CSS**.
-SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https://github.com/xSAMRATx).
+SamMart = Samrat + Mart — a personal project by [Md. Abdul Aziz Samrat](https://github.com/xSAMRATx).
 
 ## Features
 
@@ -12,6 +12,7 @@ SamMart = Samrat + Mart — a personal project by [MD. Abdul Aziz Samrat](https:
 - Cart with coupon codes and server-calculated totals
 - Wishlist page, address book (saved-address picker at checkout), checkout (Cash on Delivery + Stripe card), order tracking timeline, cancel order, invoice PDF download
 - Reviews from delivered buyers only
+- Forgot/reset password by email link (generic response, reset revokes old API tokens)
 
 **Admin**
 - Dashboard + Analytics: 7-day paid sales chart, top products, orders by status, revenue by method

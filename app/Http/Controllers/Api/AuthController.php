@@ -6,6 +6,8 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 class AuthController extends ApiController
 {
@@ -25,6 +27,26 @@ class AuthController extends ApiController
      throw ValidationException::withMessages(['email'=>['Email or password is incorrect.']]);
    }
    return $this->ok(['user'=>new UserResource($user),'token'=>$user->createToken('sammart')->plainTextToken],'Logged in');
+ }
+ public function forgotPassword(Request $request): JsonResponse
+ {
+   $request->merge(['email'=>strtolower(trim((string)$request->input('email')))]);
+   $data = $request->validate(['email'=>['required','email','max:255']]);
+   Password::sendResetLink($data);
+   return $this->ok(null,'If an account exists for that email, a password reset link has been sent.');
+ }
+ public function resetPassword(Request $request): JsonResponse
+ {
+   $request->merge(['email'=>strtolower(trim((string)$request->input('email')))]);
+   $data = $request->validate(['token'=>['required','string'],'email'=>['required','email','max:255'],'password'=>['required','string','min:8','max:255','confirmed']]);
+   $status = Password::reset($data, function (User $user, string $password): void {
+     $user->forceFill(['password'=>$password,'remember_token'=>Str::random(60)])->save();
+     $user->tokens()->delete();
+   });
+   if ($status !== Password::PASSWORD_RESET) {
+     throw ValidationException::withMessages(['email'=>[__($status)]]);
+   }
+   return $this->ok(null,'Password reset successfully. Please log in.');
  }
  public function me(Request $request): JsonResponse { return $this->ok(new UserResource($request->user())); }
  public function logout(Request $request): JsonResponse

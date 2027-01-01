@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, apiError, downloadFile } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -28,6 +28,7 @@ export function LoginPage() {
       <Input label="Password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
       <Button type="submit" className="w-full py-3" disabled={busy}>{busy ? 'Logging in...' : 'Login'}</Button>
+      <p className="text-center text-sm"><Link to="/forgot-password" className="font-bold text-brand-600">Forgot password?</Link></p>
       <p className="text-center text-sm text-zinc-500">Demo admin: admin@sammart.test / password</p>
       <p className="text-center text-sm">New here? <Link to="/register" className="font-bold text-brand-600">Create account</Link></p>
     </form></AuthShell>;
@@ -49,6 +50,40 @@ export function RegisterPage() {
       {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
       <Button type="submit" className="w-full py-3" disabled={busy}>{busy ? 'Creating...' : 'Register'}</Button>
       <p className="text-center text-sm">Already have an account? <Link to="/login" className="font-bold text-brand-600">Login</Link></p>
+    </form></AuthShell>;
+}
+
+export function ForgotPasswordPage() {
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError(''); setMessage('');
+    try { const r = await api.post('/forgot-password', { email }); setMessage(r.data.message); }
+    catch (err) { setError(apiError(err)); } finally { setBusy(false); } };
+  return <AuthShell title="Reset your password">
+    <form onSubmit={submit} className="space-y-4">
+      <Input label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      {message && <p className="rounded-xl bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
+      {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
+      <Button type="submit" className="w-full py-3" disabled={busy}>{busy ? 'Sending...' : 'Send reset link'}</Button>
+      <p className="text-center text-sm">Remembered it? <Link to="/login" className="font-bold text-brand-600">Login</Link></p>
+    </form></AuthShell>;
+}
+export function ResetPasswordPage() {
+  const [params] = useSearchParams(); const navigate = useNavigate();
+  const [form, setForm] = useState({ email: params.get('email') ?? '', password: '', confirm: '' });
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
+  const submit = async (e: FormEvent) => { e.preventDefault(); setBusy(true); setError('');
+    try { await api.post('/reset-password', { token: params.get('token') ?? '', email: form.email, password: form.password, password_confirmation: form.confirm }); navigate('/login'); }
+    catch (err) { setError(apiError(err)); } finally { setBusy(false); } };
+  return <AuthShell title="Choose a new password">
+    <form onSubmit={submit} className="space-y-4">
+      <Input label="Email" type="email" required value={form.email} onChange={set('email')} />
+      <Input label="New Password" type="password" required minLength={8} value={form.password} onChange={set('password')} />
+      <Input label="Confirm Password" type="password" required value={form.confirm} onChange={set('confirm')} />
+      {error && <p className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 dark:bg-red-500/10">{error}</p>}
+      <Button type="submit" className="w-full py-3" disabled={busy}>{busy ? 'Resetting...' : 'Reset password'}</Button>
+      <p className="text-center text-sm">Link expired? <Link to="/forgot-password" className="font-bold text-brand-600">Request a new one</Link></p>
     </form></AuthShell>;
 }
 

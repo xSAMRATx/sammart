@@ -19,6 +19,8 @@ Route::get('/products/{product:slug}',[CatalogController::class,'product']);
 // Auth
 Route::post('/register',[AuthController::class,'register'])->middleware('throttle:register');
 Route::post('/login',[AuthController::class,'login'])->middleware('throttle:login');
+Route::post('/forgot-password',[AuthController::class,'forgotPassword'])->middleware('throttle:password-reset');
+Route::post('/reset-password',[AuthController::class,'resetPassword'])->middleware('throttle:password-reset');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me',[AuthController::class,'me']);
