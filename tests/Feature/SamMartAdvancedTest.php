@@ -93,9 +93,27 @@ class SamMartAdvancedTest extends TestCase
         $this->assertDatabaseHas('addresses', ['id' => $secondId, 'name' => 'Office Updated']);
         $this->actingAs($this->admin)->getJson('/api/admin/analytics')->assertOk()
             ->assertJsonCount(7, 'data.daily_sales');
-        $this->actingAs($this->admin)->postJson('/api/admin/coupons', [
+        $couponId = $this->actingAs($this->admin)->postJson('/api/admin/coupons', [
             'code' => 'eid25', 'type' => 'percent', 'value' => 25, 'min_order' => 2000,
-        ])->assertCreated()->assertJsonPath('data.code', 'EID25');
+        ])->assertCreated()->assertJsonPath('data.code', 'EID25')->json('data.id');
+        // The whole flow in one diagram:
+        //   Admin edits coupon code/value/limit/expiry/active state
+        //     -> same coupon row updates, used_count history stays
+        //   Duplicate code or customer access -> rejected
+        $this->actingAs($this->admin)->patchJson("/api/admin/coupons/{$couponId}", [
+            'code' => 'eid30', 'type' => 'percent', 'value' => 30, 'min_order' => 1500,
+            'usage_limit' => 50, 'expires_at' => '2027-12-31', 'is_active' => false,
+        ])->assertOk()->assertJsonPath('data.code', 'EID30')
+            ->assertJsonPath('data.value', 30)->assertJsonPath('data.is_active', false);
+        $otherCouponId = $this->actingAs($this->admin)->postJson('/api/admin/coupons', [
+            'code' => 'welcome', 'type' => 'fixed', 'value' => 100,
+        ])->assertCreated()->json('data.id');
+        $this->actingAs($this->admin)->patchJson("/api/admin/coupons/{$otherCouponId}", [
+            'code' => 'eid30', 'type' => 'fixed', 'value' => 100,
+        ])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->actingAs($this->customer)->patchJson("/api/admin/coupons/{$couponId}", [
+            'code' => 'eid30', 'type' => 'percent', 'value' => 30,
+        ])->assertForbidden();
         $catId = $this->actingAs($this->admin)->postJson('/api/admin/categories', ['name' => 'Toys'])
             ->assertCreated()->json('data.id');
         $this->actingAs($this->admin)->deleteJson("/api/admin/categories/{$catId}")->assertOk();
