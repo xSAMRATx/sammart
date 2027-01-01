@@ -70,7 +70,27 @@ class SamMartAdvancedTest extends TestCase
         $this->actingAs($this->customer)->postJson('/api/addresses', [
             'name' => 'Demo', 'phone' => '017', 'address' => 'House 1', 'city' => 'Dhaka', 'is_default' => true,
         ])->assertCreated();
-        $this->actingAs($this->customer)->getJson('/api/addresses')->assertOk()->assertJsonCount(1, 'data');
+        $addressId = $this->actingAs($this->customer)->getJson('/api/addresses')->assertOk()
+            ->assertJsonCount(1, 'data')->json('data.0.id');
+        $secondId = $this->actingAs($this->customer)->postJson('/api/addresses', [
+            'name' => 'Office', 'phone' => '018', 'address' => 'House 2', 'city' => 'Dhaka',
+        ])->assertCreated()->json('data.id');
+        // The whole flow in one diagram:
+        //   Customer edits own second address and makes it default
+        //     -> fields update -> previous default clears -> only one default remains
+        //   Another customer tries to edit it -> 403, address stays unchanged
+        $this->actingAs($this->customer)->patchJson("/api/addresses/{$secondId}", [
+            'name' => 'Office Updated', 'phone' => '019', 'address' => 'House 3',
+            'city' => 'Chattogram', 'is_default' => true,
+        ])->assertOk()->assertJsonPath('data.name', 'Office Updated')
+            ->assertJsonPath('data.is_default', true);
+        $this->assertDatabaseHas('addresses', ['id' => $addressId, 'is_default' => false]);
+        $this->assertSame(1, $this->customer->addresses()->where('is_default', true)->count());
+        $other = User::factory()->create(['role' => UserRole::Customer]);
+        $this->actingAs($other)->patchJson("/api/addresses/{$secondId}", [
+            'name' => 'Hacked', 'phone' => '010', 'address' => 'Elsewhere', 'city' => 'Dhaka',
+        ])->assertForbidden();
+        $this->assertDatabaseHas('addresses', ['id' => $secondId, 'name' => 'Office Updated']);
         $this->actingAs($this->admin)->getJson('/api/admin/analytics')->assertOk()
             ->assertJsonCount(7, 'data.daily_sales');
         $this->actingAs($this->admin)->postJson('/api/admin/coupons', [

@@ -337,11 +337,13 @@ export function PaymentResultPage({ success }: { success: boolean }) {
 export function AddressesPage() {
   const qc = useQueryClient();
   const [form, setForm] = useState({ name: '', phone: '', address: '', city: 'Dhaka', is_default: false });
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const addresses = useQuery({ queryKey: ['addresses'], queryFn: async () => (await api.get('/addresses')).data.data as Address[] });
   const refresh = () => qc.invalidateQueries({ queryKey: ['addresses'] });
-  const create = useMutation({ mutationFn: () => api.post('/addresses', form),
-    onSuccess: () => { setForm({ name: '', phone: '', address: '', city: 'Dhaka', is_default: false }); setMessage('Address saved ✓'); refresh(); },
+  const resetForm = () => { setEditingId(null); setForm({ name: '', phone: '', address: '', city: 'Dhaka', is_default: false }); };
+  const save = useMutation({ mutationFn: () => editingId ? api.patch(`/addresses/${editingId}`, form) : api.post('/addresses', form),
+    onSuccess: () => { setMessage(editingId ? 'Address updated ✓' : 'Address saved ✓'); resetForm(); refresh(); },
     onError: (e) => setMessage(apiError(e)) });
   const remove = useMutation({ mutationFn: (id: number) => api.delete(`/addresses/${id}`),
     onSuccess: refresh, onError: (e) => setMessage(apiError(e)) });
@@ -352,9 +354,9 @@ export function AddressesPage() {
       <h1 className="text-3xl font-black">My Addresses</h1>
       <p className="mt-1 text-sm text-zinc-500">Saved addresses can be picked at checkout.</p>
       {message && <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 font-semibold text-brand-700 dark:bg-brand-700/20 dark:text-brand-100">{message}</p>}
-      <form onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Card className="mt-6 space-y-4 p-6">
-          <h2 className="text-lg font-black">Add Address</h2>
+          <h2 className="text-lg font-black">{editingId ? 'Edit Address' : 'Add Address'}</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Full Name" required value={form.name} onChange={set('name')} />
             <Input label="Phone" required placeholder="01XXXXXXXXX" value={form.phone} onChange={set('phone')} />
@@ -363,7 +365,7 @@ export function AddressesPage() {
           <Input label="City" required value={form.city} onChange={set('city')} />
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" checked={form.is_default} onChange={set('is_default')} className="h-4 w-4 accent-emerald-600" /> Make this my default address</label>
-          <Button type="submit" className="w-full py-3" disabled={create.isPending}>{create.isPending ? 'Saving...' : 'Save Address'}</Button>
+          <div className="flex flex-wrap gap-3"><Button type="submit" className="flex-1 py-3" disabled={save.isPending}>{save.isPending ? 'Saving...' : editingId ? 'Update Address' : 'Save Address'}</Button>{editingId && <Button type="button" variant="secondary" className="py-3" onClick={resetForm}>Cancel Edit</Button>}</div>
         </Card>
       </form>
       <div className="mt-6 space-y-3">
@@ -377,6 +379,7 @@ export function AddressesPage() {
                   <p className="text-sm text-zinc-500">{a.address}, {a.city}</p>
                 </div>
                 {a.is_default && <Badge tone="green">Default</Badge>}
+                <Button variant="secondary" onClick={() => { setEditingId(a.id); setForm({ name: a.name, phone: a.phone, address: a.address, city: a.city, is_default: a.is_default }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit</Button>
                 <Button variant="danger" onClick={() => remove.mutate(a.id)}>Delete</Button>
               </Card>
             ))}

@@ -41,6 +41,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/orders/{order}/stripe-checkout',[PaymentController::class,'checkout']);
     Route::get('/addresses',[AddressController::class,'index']);
     Route::post('/addresses',[AddressController::class,'store']);
+    Route::patch('/addresses/{address}',[AddressController::class,'update']);
     Route::delete('/addresses/{address}',[AddressController::class,'destroy']);
 });
 
